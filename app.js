@@ -33,9 +33,16 @@ const state = {
   log: null,        // { status, exercises: [], comment, effort }
   allLogs: {},      // { 'YYYY-MM-DD': logObj }
   focusIndex: null, // index of exercise open in Focus Mode
+  // Rest timer (between sets)
   restTimer: null,
   restLeft: 0,
+  // Exercise duration timer (for time-based exercises)
+  exTimer: null,
+  exTimerLeft: 0,
+  exTimerStatus: 'idle', // 'idle' | 'running' | 'paused'
+  // Coach form state
   editingExIndex: null,
+  formExType: 'reps', // 'reps' | 'time'
   showPinModal: false,
   toastTimer: null
 };
@@ -45,19 +52,16 @@ function parseYouTubeInfo(url = '') {
   const trimmed = String(url).trim();
   if (!trimmed) return null;
 
-  // Match youtube.com/shorts/ID
   const shortsMatch = trimmed.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/i);
   if (shortsMatch) {
     return { id: shortsMatch[1], isShort: true };
   }
 
-  // Match youtu.be/ID
   const shortHostMatch = trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/i);
   if (shortHostMatch) {
     return { id: shortHostMatch[1], isShort: false };
   }
 
-  // Match youtube.com/watch?v=ID or youtube.com/embed/ID
   const watchMatch = trimmed.match(/youtube\.com\/(?:watch\?.*v=|embed\/)([a-zA-Z0-9_-]{11})/i);
   if (watchMatch) {
     return { id: watchMatch[1], isShort: false };
@@ -82,8 +86,10 @@ function changeSelectedDate(newDateKey) {
   if (!newDateKey) return;
   state.selectedDate = newDateKey;
   state.editingExIndex = null;
+  state.formExType = 'reps';
   state.focusIndex = null;
   stopRestTimer();
+  stopExTimer();
   subscribeSelectedDate();
 }
 
@@ -119,6 +125,35 @@ function esc(str = '') {
     .replace(/"/g, '&quot;');
 }
 
+// Duration helpers for time-based exercises
+function getExDurationSeconds(ex) {
+  if (!ex) return 60;
+  if (ex.durationSeconds) return Math.max(1, Number(ex.durationSeconds));
+  const val = Number(ex.durationValue) || 1;
+  return ex.durationUnit === 'sec' ? Math.max(1, val) : Math.max(1, Math.round(val * 60));
+}
+
+function formatDurationBadge(ex) {
+  const sec = getExDurationSeconds(ex);
+  if (sec >= 60 && sec % 60 === 0) {
+    return `${sec / 60} min`;
+  }
+  if (sec >= 60) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}m ${s}s`;
+  }
+  return `${sec} sec`;
+}
+
+function getExTargetMeta(ex) {
+  const sets = ex.sets || 1;
+  if (ex.type === 'time') {
+    return `${sets} ${Number(sets) === 1 ? 'set' : 'sets'} × ${formatDurationBadge(ex)}${ex.weight ? ' · ' + esc(ex.weight) : ''}`;
+  }
+  return `${sets} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}`;
+}
+
 // Build working exercise list merged from Plan + Log
 function getMergedExercises() {
   const planned = state.plan?.exercises || [];
@@ -130,10 +165,11 @@ function getMergedExercises() {
   // Preserve custom order if trainee tapped "Do Later"
   let list = planned.map((p) => {
     const l = loggedMap[p.id];
-    const targetSets = Number(p.sets) || 3;
+    const targetSets = Number(p.sets) || (p.type === 'time' ? 1 : 3);
+    const defaultTarget = p.type === 'time' ? formatDurationBadge(p) : (p.reps || '');
     const defaultSets = Array.from({ length: targetSets }, () => ({
       weight: p.weight || '',
-      reps: p.reps || '',
+      reps: defaultTarget,
       done: false
     }));
     return {
@@ -188,7 +224,7 @@ async function savePlan(planObj) {
   );
 }
 
-// Rest timer controls
+// Rest timer controls (between sets)
 function startRestTimer(seconds) {
   stopRestTimer();
   state.restLeft = Number(seconds) || Number(state.settings.restTimerSeconds) || 60;
@@ -215,6 +251,54 @@ function stopRestTimer() {
     state.restTimer = null;
   }
   state.restLeft = 0;
+}
+
+// Exercise duration timer controls (for time-based exercises)
+function startExTimer(totalSeconds) {
+  if (state.exTimer) {
+    clearInterval(state.exTimer);
+    state.exTimer = null;
+  }
+  if (state.exTimerStatus === 'idle' || state.exTimerLeft <= 0) {
+    state.exTimerLeft = Math.max(1, Number(totalSeconds) || 60);
+  }
+  state.exTimerStatus = 'running';
+  render();
+
+  state.exTimer = setInterval(() => {
+    state.exTimerLeft -= 1;
+    if (state.exTimerLeft <= 0) {
+      stopExTimer();
+      render();
+      showToast('Time complete — great job!');
+      if (navigator.vibrate) {
+        navigator.vibrate([250, 100, 250, 100, 250]);
+      }
+    } else {
+      const el = document.getElementById('ex-timer-val');
+      if (el) el.textContent = formatTimer(state.exTimerLeft);
+    }
+  }, 1000);
+}
+
+function pauseExTimer() {
+  if (state.exTimer) {
+    clearInterval(state.exTimer);
+    state.exTimer = null;
+  }
+  if (state.exTimerStatus === 'running') {
+    state.exTimerStatus = 'paused';
+    render();
+  }
+}
+
+function stopExTimer() {
+  if (state.exTimer) {
+    clearInterval(state.exTimer);
+    state.exTimer = null;
+  }
+  state.exTimerLeft = 0;
+  state.exTimerStatus = 'idle';
 }
 
 function formatTimer(sec) {
@@ -296,7 +380,7 @@ function renderTrainee() {
               <span class="status-dot status-${esc(ex.status)}" style="margin-top:6px;"></span>
               <div style="min-width:0; flex:1;">
                 <div class="ex-name">${esc(ex.name)}</div>
-                <div class="ex-meta">${esc(ex.sets || 3)} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}</div>
+                <div class="ex-meta">${getExTargetMeta(ex)}</div>
                 ${renderCoachNoteBox(ex.note, '6px 0 0')}
               </div>
             </div>
@@ -354,13 +438,16 @@ function renderFocusMode() {
   const ex = exercises[idx];
   if (!ex) return '';
 
+  const isTimeBased = ex.type === 'time';
+  const durationSec = isTimeBased ? getExDurationSeconds(ex) : 0;
+
   const setsHtml = ex.setsData
     .map(
       (s, sIdx) => `
       <div class="set-row">
         <span class="set-label">Set ${sIdx + 1}</span>
-        <input class="set-input" type="text" inputmode="decimal" placeholder="kg" value="${esc(s.weight)}" data-set-field="weight" data-set-idx="${sIdx}">
-        <input class="set-input" type="text" inputmode="numeric" placeholder="reps" value="${esc(s.reps)}" data-set-field="reps" data-set-idx="${sIdx}">
+        <input class="set-input" type="text" inputmode="decimal" placeholder="kg/spd" value="${esc(s.weight)}" data-set-field="weight" data-set-idx="${sIdx}">
+        <input class="set-input" type="text" inputmode="${isTimeBased ? 'text' : 'numeric'}" placeholder="${isTimeBased ? 'time' : 'reps'}" value="${esc(s.reps)}" data-set-field="reps" data-set-idx="${sIdx}">
         <button class="check-btn ${s.done ? 'done' : ''}" data-toggle-set="${sIdx}">${s.done ? '✓' : '○'}</button>
       </div>`
     )
@@ -384,6 +471,34 @@ function renderFocusMode() {
     }
   }
 
+  // Dedicated Exercise Timer for time-based exercises
+  let exTimerHtml = '';
+  if (isTimeBased) {
+    const displayLeft = state.exTimerStatus === 'idle' ? durationSec : state.exTimerLeft;
+    const statusLabel =
+      state.exTimerStatus === 'running'
+        ? 'Running'
+        : state.exTimerStatus === 'paused'
+        ? 'Paused'
+        : 'Ready';
+
+    exTimerHtml = `
+      <div class="card" style="border-color:var(--accent-olive); text-align:center; padding:14px; margin-bottom:12px;">
+        <div class="card-sub" style="margin-bottom:4px;">Exercise Timer · ${statusLabel}</div>
+        <div id="ex-timer-val" style="font-size:2rem; font-weight:700; color:var(--accent-olive); font-variant-numeric:tabular-nums; margin-bottom:12px;">
+          ${formatTimer(displayLeft)}
+        </div>
+        <div class="btn-row" style="margin-top:0;">
+          ${
+            state.exTimerStatus === 'running'
+              ? `<button class="btn btn-secondary" id="pause-ex-timer-btn">Pause</button>`
+              : `<button class="btn btn-primary" id="start-ex-timer-btn">${state.exTimerStatus === 'paused' ? 'Resume' : 'Start'}</button>`
+          }
+          <button class="btn btn-danger" id="stop-ex-timer-btn" ${state.exTimerStatus === 'idle' ? 'disabled style="opacity:0.45;"' : ''}>Stop</button>
+        </div>
+      </div>`;
+  }
+
   const timerHtml =
     state.restLeft > 0
       ? `<div class="timer-bar">
@@ -403,9 +518,11 @@ function renderFocusMode() {
 
         <h2 class="focus-title">${esc(ex.name)}</h2>
         ${renderCoachNoteBox(ex.note, '4px 0 8px')}
-        <p class="card-sub" style="margin-bottom:8px;">Target: ${esc(ex.sets || 3)} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}</p>
+        <p class="card-sub" style="margin-bottom:8px;">Target: ${getExTargetMeta(ex)}</p>
 
         ${videoHtml}
+
+        ${exTimerHtml}
 
         <div style="margin-bottom:8px;">${setsHtml}</div>
 
@@ -451,7 +568,7 @@ function renderCoach() {
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
               <div style="flex:1; min-width:0;">
                 <div class="ex-name">${esc(ex.name)}</div>
-                <div class="ex-meta">${esc(ex.sets || 3)} × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}${ex.videoUrl ? (parseYouTubeInfo(ex.videoUrl) ? ' · YouTube' : ' · Video') : ''}</div>
+                <div class="ex-meta">${getExTargetMeta(ex)}${ex.type === 'time' ? ' · Timed' : ''}${ex.videoUrl ? (parseYouTubeInfo(ex.videoUrl) ? ' · YouTube' : ' · Video') : ''}</div>
                 ${renderCoachNoteBox(ex.note, '6px 0 0')}
               </div>
               <div style="display:flex; gap:6px; flex-shrink:0;">
@@ -465,6 +582,7 @@ function renderCoach() {
       : `<div class="card"><p class="card-sub">No exercises planned for ${esc(formatDateLabel(state.selectedDate))} yet.</p></div>`;
 
     const editing = state.editingExIndex !== null ? exercises[state.editingExIndex] : null;
+    const activeType = state.formExType;
 
     tabHtml = `
       <div class="card">
@@ -493,26 +611,57 @@ function renderCoach() {
         <h3 class="card-title" style="margin-bottom:10px;">${editing ? 'Edit Exercise' : 'Add Exercise'}</h3>
         <div class="field">
           <label for="ex-name">Exercise Name</label>
-          <input id="ex-name" class="input" type="text" placeholder="e.g., Goblet Squat" value="${esc(editing?.name || '')}">
+          <input id="ex-name" class="input" type="text" placeholder="${activeType === 'time' ? 'e.g., Treadmill Walk' : 'e.g., Goblet Squat'}" value="${esc(editing?.name || '')}">
+        </div>
+        <div class="field">
+          <label for="ex-type">Exercise Type</label>
+          <select id="ex-type" class="select">
+            <option value="reps" ${activeType === 'reps' ? 'selected' : ''}>Reps-based (Sets × Reps · Weight)</option>
+            <option value="time" ${activeType === 'time' ? 'selected' : ''}>Time-based (Sets × Time · Weight)</option>
+          </select>
         </div>
         <div class="field">
           <label for="ex-note">Coach Instructions / Note (optional)</label>
-          <textarea id="ex-note" class="textarea" style="min-height:60px;" placeholder="e.g., Keep back straight, slow 3-sec lowering">${esc(editing?.note || '')}</textarea>
+          <textarea id="ex-note" class="textarea" style="min-height:60px;" placeholder="e.g., Incline 2, steady brisk walk">${esc(editing?.note || '')}</textarea>
         </div>
-        <div class="grid-3">
-          <div class="field">
-            <label for="ex-sets">Sets</label>
-            <input id="ex-sets" class="input" type="number" min="1" value="${esc(editing?.sets || 3)}">
-          </div>
-          <div class="field">
-            <label for="ex-reps">Reps</label>
-            <input id="ex-reps" class="input" type="text" placeholder="10-12" value="${esc(editing?.reps || '10')}">
-          </div>
-          <div class="field">
-            <label for="ex-weight">Weight</label>
-            <input id="ex-weight" class="input" type="text" placeholder="8 kg" value="${esc(editing?.weight || '')}">
-          </div>
-        </div>
+        ${
+          activeType === 'time'
+            ? `<div class="grid-3">
+                 <div class="field">
+                   <label for="ex-sets">Sets</label>
+                   <input id="ex-sets" class="input" type="number" min="1" value="${esc(editing?.sets || 1)}">
+                 </div>
+                 <div class="field">
+                   <label for="ex-dur-val">Duration</label>
+                   <input id="ex-dur-val" class="input" type="number" min="1" step="0.5" value="${esc(editing?.durationValue || 10)}">
+                 </div>
+                 <div class="field">
+                   <label for="ex-dur-unit">Unit</label>
+                   <select id="ex-dur-unit" class="select">
+                     <option value="min" ${(editing?.durationUnit || 'min') === 'min' ? 'selected' : ''}>Min</option>
+                     <option value="sec" ${editing?.durationUnit === 'sec' ? 'selected' : ''}>Sec</option>
+                   </select>
+                 </div>
+               </div>
+               <div class="field">
+                 <label for="ex-weight">Weight / Speed / Incline (optional)</label>
+                 <input id="ex-weight" class="input" type="text" placeholder="e.g., 5 km/h or 8 kg" value="${esc(editing?.weight || '')}">
+               </div>`
+            : `<div class="grid-3">
+                 <div class="field">
+                   <label for="ex-sets">Sets</label>
+                   <input id="ex-sets" class="input" type="number" min="1" value="${esc(editing?.sets || 3)}">
+                 </div>
+                 <div class="field">
+                   <label for="ex-reps">Reps</label>
+                   <input id="ex-reps" class="input" type="text" placeholder="10-12" value="${esc(editing?.reps || '10')}">
+                 </div>
+                 <div class="field">
+                   <label for="ex-weight">Weight</label>
+                   <input id="ex-weight" class="input" type="text" placeholder="8 kg" value="${esc(editing?.weight || '')}">
+                 </div>
+               </div>`
+        }
         <div class="field">
           <label for="ex-video">Video Link — YouTube, Shorts, or Cloudinary MP4 (optional)</label>
           <input id="ex-video" class="input" type="url" placeholder="https://youtube.com/shorts/... or MP4 URL" value="${esc(editing?.videoUrl || '')}">
@@ -680,6 +829,8 @@ function bindEvents() {
   document.querySelectorAll('[data-open-ex]').forEach((el) => {
     el.addEventListener('click', () => {
       state.focusIndex = Number(el.dataset.openEx);
+      stopRestTimer();
+      stopExTimer();
       render();
     });
   });
@@ -702,6 +853,20 @@ function bindEvents() {
   document.getElementById('close-focus-btn')?.addEventListener('click', () => {
     state.focusIndex = null;
     stopRestTimer();
+    stopExTimer();
+    render();
+  });
+
+  // Focus Mode: Exercise Duration Timer controls
+  document.getElementById('start-ex-timer-btn')?.addEventListener('click', () => {
+    const ex = getMergedExercises()[state.focusIndex];
+    if (ex) startExTimer(getExDurationSeconds(ex));
+  });
+  document.getElementById('pause-ex-timer-btn')?.addEventListener('click', () => {
+    pauseExTimer();
+  });
+  document.getElementById('stop-ex-timer-btn')?.addEventListener('click', () => {
+    stopExTimer();
     render();
   });
 
@@ -743,7 +908,7 @@ function bindEvents() {
     });
   });
 
-  // Focus Mode: Timers
+  // Focus Mode: Rest Timers
   document.getElementById('start-timer-btn')?.addEventListener('click', () => {
     startRestTimer(state.settings.restTimerSeconds);
   });
@@ -759,6 +924,7 @@ function bindEvents() {
     ex.status = 'done';
     ex.setsData = ex.setsData.map((s) => ({ ...s, done: true }));
     stopRestTimer();
+    stopExTimer();
     state.focusIndex = null;
     await saveLog({ exercises });
     showToast('Exercise done');
@@ -770,6 +936,7 @@ function bindEvents() {
     const [moved] = exercises.splice(state.focusIndex, 1);
     exercises.push(moved);
     stopRestTimer();
+    stopExTimer();
     state.focusIndex = null;
     await saveLog({ exercises });
     showToast('Moved to end of list');
@@ -780,6 +947,7 @@ function bindEvents() {
     const exercises = getMergedExercises();
     exercises[state.focusIndex].status = 'skipped';
     stopRestTimer();
+    stopExTimer();
     state.focusIndex = null;
     await saveLog({ exercises });
     showToast('Exercise skipped');
@@ -796,6 +964,12 @@ function bindEvents() {
   // Coach: Date change
   document.getElementById('coach-date')?.addEventListener('change', (e) => {
     changeSelectedDate(e.target.value || getTodayKey());
+  });
+
+  // Coach: Exercise type toggle (preserves typed fields when switching)
+  document.getElementById('ex-type')?.addEventListener('change', (e) => {
+    state.formExType = e.target.value === 'time' ? 'time' : 'reps';
+    render();
   });
 
   // Coach: Save Title
@@ -825,26 +999,43 @@ function bindEvents() {
   document.getElementById('save-ex-btn')?.addEventListener('click', async () => {
     const name = document.getElementById('ex-name')?.value?.trim();
     if (!name) return showToast('Enter an exercise name');
+    const type = state.formExType === 'time' ? 'time' : 'reps';
     const note = document.getElementById('ex-note')?.value?.trim() || '';
-    const sets = Number(document.getElementById('ex-sets')?.value) || 3;
-    const reps = document.getElementById('ex-reps')?.value?.trim() || '10';
+    const sets = Number(document.getElementById('ex-sets')?.value) || (type === 'time' ? 1 : 3);
     const weight = document.getElementById('ex-weight')?.value?.trim() || '';
     const videoUrl = document.getElementById('ex-video')?.value?.trim() || '';
+
+    const exData = { name, type, note, sets, weight, videoUrl };
+
+    if (type === 'time') {
+      const durationValue = Number(document.getElementById('ex-dur-val')?.value) || 10;
+      const durationUnit = document.getElementById('ex-dur-unit')?.value === 'sec' ? 'sec' : 'min';
+      const durationSeconds = durationUnit === 'sec'
+        ? Math.max(1, Math.round(durationValue))
+        : Math.max(1, Math.round(durationValue * 60));
+      exData.durationValue = durationValue;
+      exData.durationUnit = durationUnit;
+      exData.durationSeconds = durationSeconds;
+      exData.reps = formatDurationBadge(exData);
+    } else {
+      exData.reps = document.getElementById('ex-reps')?.value?.trim() || '10';
+    }
 
     const exercises = [...(state.plan?.exercises || [])];
     if (state.editingExIndex !== null) {
       exercises[state.editingExIndex] = {
         ...exercises[state.editingExIndex],
-        name, note, sets, reps, weight, videoUrl
+        ...exData
       };
     } else {
       exercises.push({
         id: 'ex_' + Date.now(),
-        name, note, sets, reps, weight, videoUrl
+        ...exData
       });
     }
 
     state.editingExIndex = null;
+    state.formExType = 'reps';
     await savePlan({
       title: document.getElementById('plan-title')?.value?.trim() || state.plan?.title || "Workout",
       isRestDay: false,
@@ -855,12 +1046,16 @@ function bindEvents() {
 
   document.getElementById('cancel-edit-btn')?.addEventListener('click', () => {
     state.editingExIndex = null;
+    state.formExType = 'reps';
     render();
   });
 
   document.querySelectorAll('[data-edit-ex]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.editingExIndex = Number(btn.dataset.editEx);
+      const idx = Number(btn.dataset.editEx);
+      state.editingExIndex = idx;
+      const ex = state.plan?.exercises?.[idx];
+      state.formExType = ex?.type === 'time' ? 'time' : 'reps';
       render();
     });
   });
