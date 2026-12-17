@@ -197,6 +197,12 @@ function formatTimer(sec) {
   return `${m}:${s}`;
 }
 
+// Reusable compact Coach Note display box
+function renderCoachNoteBox(note, extraMargin = '6px 0 0') {
+  if (!note || !note.trim()) return '';
+  return `<div style="margin:${extraMargin}; padding:6px 10px; border-radius:8px; background:var(--bg); border-left:3px solid var(--accent-tulip); font-size:var(--text-xs); color:var(--text-main); line-height:1.4; white-space:pre-wrap;">${esc(note.trim())}</div>`;
+}
+
 // Subscribe to selected date plan & log
 let unsubPlan = null;
 let unsubLog = null;
@@ -259,15 +265,16 @@ function renderTrainee() {
       ${exercises
         .map(
           (ex, idx) => `
-          <div class="ex-card" data-open-ex="${idx}">
-            <div class="ex-left">
-              <span class="status-dot status-${esc(ex.status)}"></span>
-              <div style="min-width:0;">
+          <div class="ex-card" data-open-ex="${idx}" style="align-items:flex-start;">
+            <div class="ex-left" style="flex:1;">
+              <span class="status-dot status-${esc(ex.status)}" style="margin-top:6px;"></span>
+              <div style="min-width:0; flex:1;">
                 <div class="ex-name">${esc(ex.name)}</div>
                 <div class="ex-meta">${esc(ex.sets || 3)} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}</div>
+                ${renderCoachNoteBox(ex.note, '6px 0 0')}
               </div>
             </div>
-            <span class="badge ${ex.status === 'done' ? 'olive' : ex.status === 'partial' ? 'amber' : ex.status === 'skipped' ? 'danger' : ''}">
+            <span class="badge ${ex.status === 'done' ? 'olive' : ex.status === 'partial' ? 'amber' : ex.status === 'skipped' ? 'danger' : ''}" style="flex-shrink:0;">
               ${ex.status === 'done' ? 'Done' : ex.status === 'partial' ? 'Partial' : ex.status === 'skipped' ? 'Skipped' : 'Start'}
             </span>
           </div>`
@@ -355,6 +362,7 @@ function renderFocusMode() {
         </div>
 
         <h2 class="focus-title">${esc(ex.name)}</h2>
+        ${renderCoachNoteBox(ex.note, '4px 0 8px')}
         <p class="card-sub" style="margin-bottom:8px;">Target: ${esc(ex.sets || 3)} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}</p>
 
         ${videoHtml}
@@ -400,12 +408,13 @@ function renderCoach() {
           .map(
             (ex, idx) => `
           <div class="card" style="padding:12px 14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <div>
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div style="flex:1; min-width:0;">
                 <div class="ex-name">${esc(ex.name)}</div>
                 <div class="ex-meta">${esc(ex.sets || 3)} × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}${ex.videoUrl ? ' · Video' : ''}</div>
+                ${renderCoachNoteBox(ex.note, '6px 0 0')}
               </div>
-              <div style="display:flex; gap:6px;">
+              <div style="display:flex; gap:6px; flex-shrink:0;">
                 <button class="icon-btn" data-edit-ex="${idx}">Edit</button>
                 <button class="icon-btn" data-del-ex="${idx}" style="color:var(--status-danger);">✕</button>
               </div>
@@ -445,6 +454,10 @@ function renderCoach() {
         <div class="field">
           <label for="ex-name">Exercise Name</label>
           <input id="ex-name" class="input" type="text" placeholder="e.g., Goblet Squat" value="${esc(editing?.name || '')}">
+        </div>
+        <div class="field">
+          <label for="ex-note">Coach Instructions / Note (optional)</label>
+          <textarea id="ex-note" class="textarea" style="min-height:60px;" placeholder="e.g., Keep back straight, slow 3-sec lowering">${esc(editing?.note || '')}</textarea>
         </div>
         <div class="grid-3">
           <div class="field">
@@ -772,6 +785,7 @@ function bindEvents() {
   document.getElementById('save-ex-btn')?.addEventListener('click', async () => {
     const name = document.getElementById('ex-name')?.value?.trim();
     if (!name) return showToast('Enter an exercise name');
+    const note = document.getElementById('ex-note')?.value?.trim() || '';
     const sets = Number(document.getElementById('ex-sets')?.value) || 3;
     const reps = document.getElementById('ex-reps')?.value?.trim() || '10';
     const weight = document.getElementById('ex-weight')?.value?.trim() || '';
@@ -781,12 +795,12 @@ function bindEvents() {
     if (state.editingExIndex !== null) {
       exercises[state.editingExIndex] = {
         ...exercises[state.editingExIndex],
-        name, sets, reps, weight, videoUrl
+        name, note, sets, reps, weight, videoUrl
       };
     } else {
       exercises.push({
         id: 'ex_' + Date.now(),
-        name, sets, reps, weight, videoUrl
+        name, note, sets, reps, weight, videoUrl
       });
     }
 
