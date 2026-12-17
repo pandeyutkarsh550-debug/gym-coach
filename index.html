@@ -31,8 +31,8 @@
       padding: var(--space-lg);
     }
     .app-icon {
-      width: 72px;
-      height: 72px;
+      width: 64px;
+      height: 64px;
       border-radius: var(--radius-md);
       margin-bottom: var(--space-md);
     }
@@ -59,20 +59,13 @@
       font-size: var(--text-xs);
       font-weight: 600;
     }
-    .uid-box {
-      margin-top: var(--space-md);
-      padding: var(--space-sm);
-      border-radius: var(--radius-sm);
-      background: var(--bg);
-      border: 1px solid var(--border);
-      font-family: monospace;
-      font-size: var(--text-xs);
-      color: var(--text-main);
-      word-break: break-all;
-      user-select: all;
+    .counter {
+      margin: var(--space-md) 0;
+      font-size: 3rem;
+      font-weight: 700;
+      color: var(--accent-tulip);
     }
     .btn {
-      margin-top: var(--space-sm);
       min-height: var(--tap-min);
       width: 100%;
       border: none;
@@ -92,40 +85,53 @@
   <main class="shell">
     <section class="card">
       <img class="app-icon" src="./icon.svg" alt="Gym Coach icon">
-      <h1>Gym Coach</h1>
-      <p id="status-text">Connecting to Firebase…</p>
-      <div class="pill" id="status-pill">Phase 2 · Connecting</div>
-      <div class="uid-box" id="uid-box" style="display:none;"></div>
-      <button class="btn" id="copy-btn" style="display:none;">Copy Device ID</button>
+      <h1>Live Sync Test</h1>
+      <p id="status-text">Connecting to Firestore…</p>
+      <div class="pill" id="status-pill">Phase 2 · Testing</div>
+      <div class="counter" id="count-val">—</div>
+      <button class="btn" id="ping-btn" disabled>Tap to Sync (+1)</button>
     </section>
   </main>
 
   <script type="module">
-    import { ensureSignedIn } from './firebase.js';
+    import { ensureSignedIn, db, doc, setDoc, onSnapshot, serverTimestamp } from './firebase.js';
 
     const statusText = document.getElementById('status-text');
     const statusPill = document.getElementById('status-pill');
-    const uidBox = document.getElementById('uid-box');
-    const copyBtn = document.getElementById('copy-btn');
+    const countVal = document.getElementById('count-val');
+    const pingBtn = document.getElementById('ping-btn');
+
+    let currentCount = 0;
 
     ensureSignedIn()
-      .then((user) => {
-        statusText.textContent = 'Connected to your Firebase database.';
-        statusPill.textContent = 'Phase 2 · Connected';
-        uidBox.textContent = user.uid;
-        uidBox.style.display = 'block';
-        copyBtn.style.display = 'block';
-        copyBtn.onclick = () => {
-          navigator.clipboard?.writeText(user.uid).then(() => {
-            copyBtn.textContent = 'Copied!';
-            setTimeout(() => { copyBtn.textContent = 'Copy Device ID'; }, 2000);
+      .then(() => {
+        const ref = doc(db, 'meta', 'syncTest');
+
+        onSnapshot(
+          ref,
+          (snap) => {
+            currentCount = snap.exists() ? (snap.data().count || 0) : 0;
+            countVal.textContent = currentCount;
+            statusText.textContent = 'Synced in real time. Tap on either device!';
+            statusPill.textContent = 'Phase 2 · Live Sync Active';
+            pingBtn.disabled = false;
+          },
+          (err) => {
+            statusText.textContent = 'Sync error: ' + err.message;
+            statusPill.textContent = 'Error';
+            statusPill.style.color = 'var(--status-danger)';
+          }
+        );
+
+        pingBtn.onclick = async () => {
+          await setDoc(ref, {
+            count: currentCount + 1,
+            updatedAt: serverTimestamp()
           });
         };
       })
       .catch((err) => {
-        statusText.textContent = 'Connection error: ' + err.message;
-        statusPill.textContent = 'Error';
-        statusPill.style.color = 'var(--status-danger)';
+        statusText.textContent = 'Auth error: ' + err.message;
       });
 
     if ('serviceWorker' in navigator) {
