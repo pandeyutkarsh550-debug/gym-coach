@@ -52,7 +52,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.style.display = 'block';
   clearTimeout(state.toastTimer);
-  state.toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2400);
+  state.toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
 }
 
 // Escape HTML safely
@@ -136,13 +136,17 @@ async function savePlan(planObj) {
 // Rest timer controls
 function startRestTimer(seconds) {
   stopRestTimer();
-  state.restLeft = seconds || state.settings.restTimerSeconds || 60;
+  state.restLeft = Number(seconds) || Number(state.settings.restTimerSeconds) || 60;
   render();
   state.restTimer = setInterval(() => {
     state.restLeft -= 1;
     if (state.restLeft <= 0) {
       stopRestTimer();
+      render();
       showToast('Rest complete — ready for next set');
+      if (navigator.vibrate) {
+        navigator.vibrate([200, 100, 200]);
+      }
     } else {
       const el = document.getElementById('timer-val');
       if (el) el.textContent = formatTimer(state.restLeft);
@@ -183,7 +187,7 @@ function subscribeSelectedDate() {
   });
 }
 
-// Render Traineee View
+// Render Trainee View
 function renderTrainee() {
   const streak = computeStreak(state.allLogs);
   const isRest = !!state.plan?.isRestDay;
