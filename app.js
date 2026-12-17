@@ -1,0 +1,811 @@
+// app.js — Core logic for Gym Coach (Trainee + Coach PIN/Demo Mode)
+import {
+  ensureSignedIn,
+  db,
+  doc,
+  setDoc,
+  onSnapshot,
+  collection,
+  getDocs,
+  serverTimestamp
+} from './firebase.js';
+import {
+  COACH_UIDS,
+  getTodayKey,
+  formatDateLabel,
+  computeStreak,
+  computeWorkoutStatus,
+  DEFAULT_SETTINGS
+} from './data.js';
+
+const root = document.getElementById('app');
+
+// App State
+const state = {
+  uid: null,
+  isCoachDevice: false,
+  view: 'trainee', // 'trainee' | 'coach'
+  coachUnlocked: false,
+  coachTab: 'plan', // 'plan' | 'history' | 'settings'
+  selectedDate: getTodayKey(),
+  settings: { ...DEFAULT_SETTINGS },
+  plan: null,       // { title, isRestDay, exercises: [] }
+  log: null,        // { status, exercises: [], comment, effort }
+  allLogs: {},      // { 'YYYY-MM-DD': logObj }
+  focusIndex: null, // index of exercise open in Focus Mode
+  restTimer: null,
+  restLeft: 0,
+  editingExIndex: null,
+  showPinModal: false,
+  toastTimer: null
+};
+
+// Toast helper
+function showToast(msg) {
+  let el = document.getElementById('toast-el');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast-el';
+    el.className = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2400);
+}
+
+// Escape HTML safely
+function esc(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Build working exercise list merged from Plan + Log
+function getMergedExercises() {
+  const planned = state.plan?.exercises || [];
+  const loggedMap = {};
+  (state.log?.exercises || []).forEach((item) => {
+    loggedMap[item.id] = item;
+  });
+
+  // Preserve custom order if trainee tapped "Do Later"
+  let list = planned.map((p) => {
+    const l = loggedMap[p.id];
+    const targetSets = Number(p.sets) || 3;
+    const defaultSets = Array.from({ length: targetSets }, () => ({
+      weight: p.weight || '',
+      reps: p.reps || '',
+      done: false
+    }));
+    return {
+      ...p,
+      status: l?.status || 'pending',
+      effort: l?.effort || '',
+      setsData: l?.setsData?.length ? l.setsData : defaultSets,
+      order: typeof l?.order === 'number' ? l.order : 999
+    };
+  });
+
+  list.sort((a, b) => a.order - b.order);
+  return list;
+}
+
+// Persist current log to Firestore
+async function saveLog(updates = {}) {
+  const exercises = updates.exercises || getMergedExercises();
+  const isRestDay = !!state.plan?.isRestDay;
+  const cleanExercises = exercises.map((ex, idx) => ({
+    id: ex.id,
+    name: ex.name,
+    status: ex.status || 'pending',
+    effort: ex.effort || '',
+    setsData: ex.setsData || [],
+    order: idx
+  }));
+
+  const status = updates.status || computeWorkoutStatus(cleanExercises, isRestDay);
+  const payload = {
+    dateKey: state.selectedDate,
+    title: state.plan?.title || (isRestDay ? 'Rest Day' : 'Workout'),
+    status,
+    isRestDay,
+    exercises: cleanExercises,
+    comment: updates.comment !== undefined ? updates.comment : (state.log?.comment || ''),
+    updatedAt: serverTimestamp()
+  };
+
+  await setDoc(doc(db, 'logs', state.selectedDate), payload, { merge: true });
+}
+
+// Persist plan to Firestore (Coach only)
+async function savePlan(planObj) {
+  await setDoc(
+    doc(db, 'plans', state.selectedDate),
+    {
+      ...planObj,
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+}
+
+// Rest timer controls
+function startRestTimer(seconds) {
+  stopRestTimer();
+  state.restLeft = seconds || state.settings.restTimerSeconds || 60;
+  render();
+  state.restTimer = setInterval(() => {
+    state.restLeft -= 1;
+    if (state.restLeft <= 0) {
+      stopRestTimer();
+      showToast('Rest complete — ready for next set');
+    } else {
+      const el = document.getElementById('timer-val');
+      if (el) el.textContent = formatTimer(state.restLeft);
+    }
+  }, 1000);
+}
+
+function stopRestTimer() {
+  if (state.restTimer) {
+    clearInterval(state.restTimer);
+    state.restTimer = null;
+  }
+  state.restLeft = 0;
+}
+
+function formatTimer(sec) {
+  const m = Math.floor(sec / 60);
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+// Subscribe to selected date plan & log
+let unsubPlan = null;
+let unsubLog = null;
+
+function subscribeSelectedDate() {
+  if (unsubPlan) unsubPlan();
+  if (unsubLog) unsubLog();
+
+  unsubPlan = onSnapshot(doc(db, 'plans', state.selectedDate), (snap) => {
+    state.plan = snap.exists() ? snap.data() : { title: '', isRestDay: false, exercises: [] };
+    render();
+  });
+
+  unsubLog = onSnapshot(doc(db, 'logs', state.selectedDate), (snap) => {
+    state.log = snap.exists() ? snap.data() : null;
+    render();
+  });
+}
+
+// Render Traineee View
+function renderTrainee() {
+  const streak = computeStreak(state.allLogs);
+  const isRest = !!state.plan?.isRestDay;
+  const exercises = getMergedExercises();
+  const workoutStatus = computeWorkoutStatus(exercises, isRest);
+  const doneCount = exercises.filter((e) => e.status === 'done').length;
+
+  let bodyHtml = '';
+
+  if (isRest) {
+    bodyHtml = `
+      <div class="card" style="text-align:center; padding: 32px 18px;">
+        <div class="badge olive" style="margin-bottom:10px;">Rest Day</div>
+        <h2 class="card-title">Recovery day</h2>
+        <p class="card-sub">Your streak stays safe today. Take it easy and hydrate.</p>
+      </div>
+    `;
+  } else if (!exercises.length) {
+    bodyHtml = `
+      <div class="card" style="text-align:center; padding: 32px 18px;">
+        <h2 class="card-title">No workout planned yet</h2>
+        <p class="card-sub">Once a plan is added for ${esc(formatDateLabel(state.selectedDate))}, it will show up here automatically.</p>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <h2 class="card-title">${esc(state.plan?.title || "Today's Workout")}</h2>
+            <p class="card-sub">${doneCount} of ${exercises.length} completed</p>
+          </div>
+          <span class="badge ${workoutStatus === 'done' ? 'olive' : workoutStatus === 'partial' ? 'amber' : ''}">
+            ${workoutStatus === 'done' ? 'Done' : workoutStatus === 'partial' ? 'In progress' : workoutStatus === 'skipped' ? 'Skipped' : 'Ready'}
+          </span>
+        </div>
+      </div>
+
+      ${exercises
+        .map(
+          (ex, idx) => `
+          <div class="ex-card" data-open-ex="${idx}">
+            <div class="ex-left">
+              <span class="status-dot status-${esc(ex.status)}"></span>
+              <div style="min-width:0;">
+                <div class="ex-name">${esc(ex.name)}</div>
+                <div class="ex-meta">${esc(ex.sets || 3)} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}</div>
+              </div>
+            </div>
+            <span class="badge ${ex.status === 'done' ? 'olive' : ex.status === 'partial' ? 'amber' : ex.status === 'skipped' ? 'danger' : ''}">
+              ${ex.status === 'done' ? 'Done' : ex.status === 'partial' ? 'Partial' : ex.status === 'skipped' ? 'Skipped' : 'Start'}
+            </span>
+          </div>`
+        )
+        .join('')}
+
+      <div class="card" style="margin-top: var(--space-md);">
+        <div class="field" style="margin-bottom:8px;">
+          <label for="post-comment">Post-workout note (optional)</label>
+          <textarea id="post-comment" class="textarea" placeholder="How did today's session feel?">${esc(state.log?.comment || '')}</textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="save-comment-btn">Save Note</button>
+          <button class="btn btn-secondary" id="skip-day-btn">Skip Day</button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="app-wrap">
+      <header class="topbar">
+        <div class="brand-group">
+          <h1>Gym Coach</h1>
+          <div class="subdate">${esc(formatDateLabel(state.selectedDate))}</div>
+        </div>
+        <div class="topbar-right">
+          <div class="streak-pill">${streak} day streak</div>
+          <button class="icon-btn" id="open-coach-btn">Coach</button>
+        </div>
+      </header>
+      ${bodyHtml}
+    </div>
+  `;
+}
+
+// Render Focus Mode Overlay
+function renderFocusMode() {
+  const exercises = getMergedExercises();
+  const idx = state.focusIndex;
+  const ex = exercises[idx];
+  if (!ex) return '';
+
+  const setsHtml = ex.setsData
+    .map(
+      (s, sIdx) => `
+      <div class="set-row">
+        <span class="set-label">Set ${sIdx + 1}</span>
+        <input class="set-input" type="text" inputmode="decimal" placeholder="kg" value="${esc(s.weight)}" data-set-field="weight" data-set-idx="${sIdx}">
+        <input class="set-input" type="text" inputmode="numeric" placeholder="reps" value="${esc(s.reps)}" data-set-field="reps" data-set-idx="${sIdx}">
+        <button class="check-btn ${s.done ? 'done' : ''}" data-toggle-set="${sIdx}">${s.done ? '✓' : '○'}</button>
+      </div>`
+    )
+    .join('');
+
+  const videoHtml = ex.videoUrl
+    ? `<div class="video-wrap"><video src="${esc(ex.videoUrl)}" autoplay loop muted playsinline controls></video></div>`
+    : '';
+
+  const timerHtml =
+    state.restLeft > 0
+      ? `<div class="timer-bar">
+           <span class="card-sub" style="color:var(--text-main);">Rest timer</span>
+           <span class="timer-val" id="timer-val">${formatTimer(state.restLeft)}</span>
+           <button class="btn btn-secondary btn-sm" id="stop-timer-btn">Stop</button>
+         </div>`
+      : `<button class="btn btn-secondary" id="start-timer-btn" style="margin-top:8px;">Start ${state.settings.restTimerSeconds || 60}s Rest Timer</button>`;
+
+  return `
+    <div class="focus-overlay">
+      <div class="focus-inner">
+        <div class="focus-head">
+          <button class="icon-btn" id="close-focus-btn">← Back</button>
+          <span class="badge tulip">Focus Mode</span>
+        </div>
+
+        <h2 class="focus-title">${esc(ex.name)}</h2>
+        <p class="card-sub" style="margin-bottom:8px;">Target: ${esc(ex.sets || 3)} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}</p>
+
+        ${videoHtml}
+
+        <div style="margin-bottom:8px;">${setsHtml}</div>
+
+        ${timerHtml}
+
+        <div style="margin-top: var(--space-md);">
+          <div class="card-sub" style="margin-bottom:4px;">How did this feel?</div>
+          <div class="effort-row">
+            ${['Easy', 'Just Right', 'Tough']
+              .map(
+                (label) =>
+                  `<button class="effort-chip ${ex.effort === label ? 'active' : ''}" data-effort="${label}">${label}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-top:auto; padding-top: var(--space-md);">
+          <button class="btn btn-primary" id="mark-done-btn">Done</button>
+          <button class="btn btn-secondary" id="do-later-btn">Do Later</button>
+          <button class="btn btn-danger" id="skip-ex-btn" style="width:auto;">Skip</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// Render Coach View
+function renderCoach() {
+  const streak = computeStreak(state.allLogs);
+  const exercises = state.plan?.exercises || [];
+  const isRest = !!state.plan?.isRestDay;
+
+  let tabHtml = '';
+
+  if (state.coachTab === 'plan') {
+    const listHtml = exercises.length
+      ? exercises
+          .map(
+            (ex, idx) => `
+          <div class="card" style="padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div>
+                <div class="ex-name">${esc(ex.name)}</div>
+                <div class="ex-meta">${esc(ex.sets || 3)} × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}${ex.videoUrl ? ' · Video' : ''}</div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button class="icon-btn" data-edit-ex="${idx}">Edit</button>
+                <button class="icon-btn" data-del-ex="${idx}" style="color:var(--status-danger);">✕</button>
+              </div>
+            </div>
+          </div>`
+          )
+          .join('')
+      : `<div class="card"><p class="card-sub">No exercises planned for this date yet.</p></div>`;
+
+    const editing = state.editingExIndex !== null ? exercises[state.editingExIndex] : null;
+
+    tabHtml = `
+      <div class="card">
+        <div class="field">
+          <label for="coach-date">Workout Date</label>
+          <input id="coach-date" class="input" type="date" value="${esc(state.selectedDate)}">
+        </div>
+        <div class="field">
+          <label for="plan-title">Day Title</label>
+          <input id="plan-title" class="input" type="text" placeholder="e.g., Lower Body & Core" value="${esc(state.plan?.title || '')}">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="save-title-btn">Save Title</button>
+          <button class="btn ${isRest ? 'btn-tulip' : 'btn-secondary'}" id="toggle-rest-btn">${isRest ? 'Rest Day: ON' : 'Mark Rest Day'}</button>
+        </div>
+      </div>
+
+      ${listHtml}
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:10px;">${editing ? 'Edit Exercise' : 'Add Exercise'}</h3>
+        <div class="field">
+          <label for="ex-name">Exercise Name</label>
+          <input id="ex-name" class="input" type="text" placeholder="e.g., Goblet Squat" value="${esc(editing?.name || '')}">
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="ex-sets">Sets</label>
+            <input id="ex-sets" class="input" type="number" min="1" value="${esc(editing?.sets || 3)}">
+          </div>
+          <div class="field">
+            <label for="ex-reps">Reps</label>
+            <input id="ex-reps" class="input" type="text" placeholder="10-12" value="${esc(editing?.reps || '10')}">
+          </div>
+          <div class="field">
+            <label for="ex-weight">Weight</label>
+            <input id="ex-weight" class="input" type="text" placeholder="8 kg" value="${esc(editing?.weight || '')}">
+          </div>
+        </div>
+        <div class="field">
+          <label for="ex-video">Cloudinary MP4 Video Link (optional)</label>
+          <input id="ex-video" class="input" type="url" placeholder="https://res.cloudinary.com/..." value="${esc(editing?.videoUrl || '')}">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="save-ex-btn">${editing ? 'Update Exercise' : 'Add Exercise'}</button>
+          ${editing ? `<button class="btn btn-secondary" id="cancel-edit-btn">Cancel</button>` : ''}
+        </div>
+      </div>
+    `;
+  } else if (state.coachTab === 'history') {
+    const keys = Object.keys(state.allLogs).sort().reverse();
+    tabHtml = keys.length
+      ? keys
+          .map((k) => {
+            const l = state.allLogs[k];
+            const exSummary = (l.exercises || [])
+              .map((e) => `${esc(e.name)} (${esc(e.status)}${e.effort ? ', ' + esc(e.effort) : ''})`)
+              .join(' · ');
+            return `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong>${esc(formatDateLabel(k))} — ${esc(l.title || 'Workout')}</strong>
+                  <span class="badge ${l.status === 'done' ? 'olive' : l.status === 'partial' ? 'amber' : l.status === 'skipped' ? 'danger' : ''}">${esc(l.status || 'pending')}</span>
+                </div>
+                ${exSummary ? `<p class="card-sub" style="margin-top:6px;">${exSummary}</p>` : ''}
+                ${l.comment ? `<p style="margin:8px 0 0; font-size:var(--text-xs); color:var(--accent-tulip);">Note: “${esc(l.comment)}”</p>` : ''}
+              </div>`;
+          })
+          .join('')
+      : `<div class="card"><p class="card-sub">No workout logs recorded yet.</p></div>`;
+  } else if (state.coachTab === 'settings') {
+    tabHtml = `
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:10px;">Coach Settings</h3>
+        <div class="field">
+          <label for="set-pin">Coach PIN</label>
+          <input id="set-pin" class="input" type="text" inputmode="numeric" value="${esc(state.settings.coachPin || '1234')}">
+        </div>
+        <div class="field">
+          <label for="set-rest">Default Rest Timer (seconds)</label>
+          <input id="set-rest" class="input" type="number" min="15" value="${esc(state.settings.restTimerSeconds || 60)}">
+        </div>
+        <button class="btn btn-primary" id="save-settings-btn">Save Settings</button>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:6px;">One-Click Backup</h3>
+        <p class="card-sub" style="margin-bottom:12px;">Download all plans, logs, and settings as a JSON file.</p>
+        <button class="btn btn-secondary" id="export-btn">Download JSON Backup</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="app-wrap">
+      <header class="topbar">
+        <div class="brand-group">
+          <h1>Coach Panel</h1>
+          <div class="subdate">${streak} day streak · Demo preview ready</div>
+        </div>
+        <div class="topbar-right">
+          <button class="icon-btn" id="preview-trainee-btn">Demo View</button>
+        </div>
+      </header>
+
+      <div class="tabs">
+        <button class="tab ${state.coachTab === 'plan' ? 'active' : ''}" data-tab="plan">Plan</button>
+        <button class="tab ${state.coachTab === 'history' ? 'active' : ''}" data-tab="history">History</button>
+        <button class="tab ${state.coachTab === 'settings' ? 'active' : ''}" data-tab="settings">Settings</button>
+      </div>
+
+      ${tabHtml}
+    </div>
+  `;
+}
+
+// Render Coach PIN Modal
+function renderPinModal() {
+  return `
+    <div class="modal-backdrop" id="pin-backdrop">
+      <div class="modal-card">
+        <h3 class="card-title" style="margin-bottom:6px;">Coach PIN</h3>
+        <p class="card-sub" style="margin-bottom:12px;">Enter your PIN to open the planner (default: 1234).</p>
+        <div class="field">
+          <input id="pin-input" class="input" type="password" inputmode="numeric" placeholder="••••" autofocus>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="pin-submit-btn">Unlock</button>
+          <button class="btn btn-secondary" id="pin-cancel-btn">Cancel</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// Main Render
+function render() {
+  let html = state.view === 'coach' ? renderCoach() : renderTrainee();
+  if (state.focusIndex !== null) html += renderFocusMode();
+  if (state.showPinModal) html += renderPinModal();
+  root.innerHTML = html;
+  bindEvents();
+}
+
+// Bind all interactions
+function bindEvents() {
+  // Open Coach modal
+  document.getElementById('open-coach-btn')?.addEventListener('click', () => {
+    if (state.coachUnlocked) {
+      state.view = 'coach';
+      render();
+    } else {
+      state.showPinModal = true;
+      render();
+    }
+  });
+
+  // Switch back to Trainee Demo View
+  document.getElementById('preview-trainee-btn')?.addEventListener('click', () => {
+    state.view = 'trainee';
+    render();
+  });
+
+  // PIN modal
+  document.getElementById('pin-cancel-btn')?.addEventListener('click', () => {
+    state.showPinModal = false;
+    render();
+  });
+  document.getElementById('pin-submit-btn')?.addEventListener('click', () => {
+    const val = document.getElementById('pin-input')?.value?.trim();
+    if (val === String(state.settings.coachPin || '1234')) {
+      state.coachUnlocked = true;
+      state.showPinModal = false;
+      state.view = 'coach';
+      render();
+    } else {
+      showToast('Wrong PIN');
+    }
+  });
+
+  // Open Focus Mode
+  document.querySelectorAll('[data-open-ex]').forEach((el) => {
+    el.addEventListener('click', () => {
+      state.focusIndex = Number(el.dataset.openEx);
+      render();
+    });
+  });
+
+  // Trainee: Save post-workout comment
+  document.getElementById('save-comment-btn')?.addEventListener('click', async () => {
+    const comment = document.getElementById('post-comment')?.value || '';
+    await saveLog({ comment });
+    showToast('Note saved');
+  });
+
+  // Trainee: Skip Day
+  document.getElementById('skip-day-btn')?.addEventListener('click', async () => {
+    const exercises = getMergedExercises().map((e) => ({ ...e, status: 'skipped' }));
+    await saveLog({ exercises, status: 'skipped' });
+    showToast('Marked as skipped');
+  });
+
+  // Focus Mode: Close
+  document.getElementById('close-focus-btn')?.addEventListener('click', () => {
+    state.focusIndex = null;
+    stopRestTimer();
+    render();
+  });
+
+  // Focus Mode: Edit set fields
+  document.querySelectorAll('[data-set-field]').forEach((input) => {
+    input.addEventListener('change', async () => {
+      const exercises = getMergedExercises();
+      const ex = exercises[state.focusIndex];
+      const sIdx = Number(input.dataset.setIdx);
+      const field = input.dataset.setField;
+      ex.setsData[sIdx][field] = input.value;
+      await saveLog({ exercises });
+    });
+  });
+
+  // Focus Mode: Toggle set done
+  document.querySelectorAll('[data-toggle-set]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const exercises = getMergedExercises();
+      const ex = exercises[state.focusIndex];
+      const sIdx = Number(btn.dataset.toggleSet);
+      const nowDone = !ex.setsData[sIdx].done;
+      ex.setsData[sIdx].done = nowDone;
+      const doneCount = ex.setsData.filter((s) => s.done).length;
+      ex.status = doneCount === ex.setsData.length ? 'done' : doneCount > 0 ? 'partial' : 'pending';
+      await saveLog({ exercises });
+      if (nowDone && doneCount < ex.setsData.length) {
+        startRestTimer(state.settings.restTimerSeconds);
+      }
+    });
+  });
+
+  // Focus Mode: Effort rating
+  document.querySelectorAll('[data-effort]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const exercises = getMergedExercises();
+      exercises[state.focusIndex].effort = btn.dataset.effort;
+      await saveLog({ exercises });
+    });
+  });
+
+  // Focus Mode: Timers
+  document.getElementById('start-timer-btn')?.addEventListener('click', () => {
+    startRestTimer(state.settings.restTimerSeconds);
+  });
+  document.getElementById('stop-timer-btn')?.addEventListener('click', () => {
+    stopRestTimer();
+    render();
+  });
+
+  // Focus Mode: Done
+  document.getElementById('mark-done-btn')?.addEventListener('click', async () => {
+    const exercises = getMergedExercises();
+    const ex = exercises[state.focusIndex];
+    ex.status = 'done';
+    ex.setsData = ex.setsData.map((s) => ({ ...s, done: true }));
+    stopRestTimer();
+    state.focusIndex = null;
+    await saveLog({ exercises });
+    showToast('Exercise done');
+  });
+
+  // Focus Mode: Do Later (moves exercise to end of today's list)
+  document.getElementById('do-later-btn')?.addEventListener('click', async () => {
+    const exercises = getMergedExercises();
+    const [moved] = exercises.splice(state.focusIndex, 1);
+    exercises.push(moved);
+    stopRestTimer();
+    state.focusIndex = null;
+    await saveLog({ exercises });
+    showToast('Moved to end of list');
+  });
+
+  // Focus Mode: Skip Exercise
+  document.getElementById('skip-ex-btn')?.addEventListener('click', async () => {
+    const exercises = getMergedExercises();
+    exercises[state.focusIndex].status = 'skipped';
+    stopRestTimer();
+    state.focusIndex = null;
+    await saveLog({ exercises });
+    showToast('Exercise skipped');
+  });
+
+  // Coach Tabs
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.coachTab = btn.dataset.tab;
+      render();
+    });
+  });
+
+  // Coach: Date change
+  document.getElementById('coach-date')?.addEventListener('change', (e) => {
+    state.selectedDate = e.target.value || getTodayKey();
+    state.editingExIndex = null;
+    subscribeSelectedDate();
+  });
+
+  // Coach: Save Title
+  document.getElementById('save-title-btn')?.addEventListener('click', async () => {
+    const title = document.getElementById('plan-title')?.value?.trim() || '';
+    await savePlan({
+      title,
+      isRestDay: !!state.plan?.isRestDay,
+      exercises: state.plan?.exercises || []
+    });
+    showToast('Title saved');
+  });
+
+  // Coach: Toggle Rest Day
+  document.getElementById('toggle-rest-btn')?.addEventListener('click', async () => {
+    const nextRest = !state.plan?.isRestDay;
+    await savePlan({
+      title: state.plan?.title || (nextRest ? 'Rest Day' : ''),
+      isRestDay: nextRest,
+      exercises: state.plan?.exercises || []
+    });
+    await saveLog({ status: nextRest ? 'rest' : 'pending' });
+    showToast(nextRest ? 'Rest Day enabled' : 'Rest Day turned off');
+  });
+
+  // Coach: Add / Update Exercise
+  document.getElementById('save-ex-btn')?.addEventListener('click', async () => {
+    const name = document.getElementById('ex-name')?.value?.trim();
+    if (!name) return showToast('Enter an exercise name');
+    const sets = Number(document.getElementById('ex-sets')?.value) || 3;
+    const reps = document.getElementById('ex-reps')?.value?.trim() || '10';
+    const weight = document.getElementById('ex-weight')?.value?.trim() || '';
+    const videoUrl = document.getElementById('ex-video')?.value?.trim() || '';
+
+    const exercises = [...(state.plan?.exercises || [])];
+    if (state.editingExIndex !== null) {
+      exercises[state.editingExIndex] = {
+        ...exercises[state.editingExIndex],
+        name, sets, reps, weight, videoUrl
+      };
+    } else {
+      exercises.push({
+        id: 'ex_' + Date.now(),
+        name, sets, reps, weight, videoUrl
+      });
+    }
+
+    state.editingExIndex = null;
+    await savePlan({
+      title: document.getElementById('plan-title')?.value?.trim() || state.plan?.title || "Today's Workout",
+      isRestDay: false,
+      exercises
+    });
+    showToast('Exercise saved');
+  });
+
+  document.getElementById('cancel-edit-btn')?.addEventListener('click', () => {
+    state.editingExIndex = null;
+    render();
+  });
+
+  document.querySelectorAll('[data-edit-ex]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.editingExIndex = Number(btn.dataset.editEx);
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-del-ex]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.delEx);
+      const exercises = [...(state.plan?.exercises || [])];
+      exercises.splice(idx, 1);
+      await savePlan({
+        title: state.plan?.title || '',
+        isRestDay: !!state.plan?.isRestDay,
+        exercises
+      });
+      showToast('Exercise removed');
+    });
+  });
+
+  // Coach: Save Settings
+  document.getElementById('save-settings-btn')?.addEventListener('click', async () => {
+    const coachPin = document.getElementById('set-pin')?.value?.trim() || '1234';
+    const restTimerSeconds = Number(document.getElementById('set-rest')?.value) || 60;
+    await setDoc(doc(db, 'settings', 'main'), { coachPin, restTimerSeconds }, { merge: true });
+    showToast('Settings saved');
+  });
+
+  // Coach: Export JSON backup
+  document.getElementById('export-btn')?.addEventListener('click', async () => {
+    const plansSnap = await getDocs(collection(db, 'plans'));
+    const logsSnap = await getDocs(collection(db, 'logs'));
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      settings: state.settings,
+      plans: {},
+      logs: {}
+    };
+    plansSnap.forEach((d) => { backup.plans[d.id] = d.data(); });
+    logsSnap.forEach((d) => { backup.logs[d.id] = d.data(); });
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gym-coach-backup-${getTodayKey()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup downloaded');
+  });
+}
+
+// Boot
+ensureSignedIn()
+  .then((user) => {
+    state.uid = user.uid;
+    state.isCoachDevice = COACH_UIDS.includes(user.uid);
+
+    onSnapshot(doc(db, 'settings', 'main'), (snap) => {
+      if (snap.exists()) state.settings = { ...DEFAULT_SETTINGS, ...snap.data() };
+      render();
+    });
+
+    onSnapshot(collection(db, 'logs'), (snap) => {
+      const map = {};
+      snap.forEach((d) => { map[d.id] = d.data(); });
+      state.allLogs = map;
+      render();
+    });
+
+    subscribeSelectedDate();
+  })
+  .catch((err) => {
+    root.innerHTML = `<div class="app-wrap"><div class="card"><h2 class="card-title">Connection error</h2><p class="card-sub">${esc(err.message)}</p></div></div>`;
+  });
