@@ -40,6 +40,32 @@ const state = {
   toastTimer: null
 };
 
+// Detect YouTube / YouTube Shorts URLs and return { id, isShort }
+function parseYouTubeInfo(url = '') {
+  const trimmed = String(url).trim();
+  if (!trimmed) return null;
+
+  // Match youtube.com/shorts/ID
+  const shortsMatch = trimmed.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/i);
+  if (shortsMatch) {
+    return { id: shortsMatch[1], isShort: true };
+  }
+
+  // Match youtu.be/ID
+  const shortHostMatch = trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/i);
+  if (shortHostMatch) {
+    return { id: shortHostMatch[1], isShort: false };
+  }
+
+  // Match youtube.com/watch?v=ID or youtube.com/embed/ID
+  const watchMatch = trimmed.match(/youtube\.com\/(?:watch\?.*v=|embed\/)([a-zA-Z0-9_-]{11})/i);
+  if (watchMatch) {
+    return { id: watchMatch[1], isShort: false };
+  }
+
+  return null;
+}
+
 // Shift a YYYY-MM-DD date string by delta days
 function shiftDateKey(dateKey, deltaDays) {
   const [y, m, d] = dateKey.split('-').map(Number);
@@ -340,9 +366,23 @@ function renderFocusMode() {
     )
     .join('');
 
-  const videoHtml = ex.videoUrl
-    ? `<div class="video-wrap"><video src="${esc(ex.videoUrl)}" autoplay loop muted playsinline controls></video></div>`
-    : '';
+  let videoHtml = '';
+  if (ex.videoUrl) {
+    const yt = parseYouTubeInfo(ex.videoUrl);
+    if (yt) {
+      videoHtml = `
+        <div class="video-wrap yt-wrap ${yt.isShort ? 'yt-short' : 'yt-landscape'}">
+          <iframe
+            src="https://www.youtube.com/embed/${esc(yt.id)}?rel=0&modestbranding=1&playsinline=1"
+            title="${esc(ex.name)}"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+          ></iframe>
+        </div>`;
+    } else {
+      videoHtml = `<div class="video-wrap"><video src="${esc(ex.videoUrl)}" autoplay loop muted playsinline controls></video></div>`;
+    }
+  }
 
   const timerHtml =
     state.restLeft > 0
@@ -411,7 +451,7 @@ function renderCoach() {
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
               <div style="flex:1; min-width:0;">
                 <div class="ex-name">${esc(ex.name)}</div>
-                <div class="ex-meta">${esc(ex.sets || 3)} × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}${ex.videoUrl ? ' · Video' : ''}</div>
+                <div class="ex-meta">${esc(ex.sets || 3)} × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}${ex.videoUrl ? (parseYouTubeInfo(ex.videoUrl) ? ' · YouTube' : ' · Video') : ''}</div>
                 ${renderCoachNoteBox(ex.note, '6px 0 0')}
               </div>
               <div style="display:flex; gap:6px; flex-shrink:0;">
@@ -474,8 +514,8 @@ function renderCoach() {
           </div>
         </div>
         <div class="field">
-          <label for="ex-video">Cloudinary MP4 Video Link (optional)</label>
-          <input id="ex-video" class="input" type="url" placeholder="https://res.cloudinary.com/..." value="${esc(editing?.videoUrl || '')}">
+          <label for="ex-video">Video Link — YouTube, Shorts, or Cloudinary MP4 (optional)</label>
+          <input id="ex-video" class="input" type="url" placeholder="https://youtube.com/shorts/... or MP4 URL" value="${esc(editing?.videoUrl || '')}">
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" id="save-ex-btn">${editing ? 'Update Exercise' : 'Add Exercise'}</button>
