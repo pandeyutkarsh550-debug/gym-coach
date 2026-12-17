@@ -1,0 +1,68 @@
+/* theme.css — Edit only this file later to change colors, fonts, or spacing */
+
+:root {
+  /* === COLORS (Placeholder Olive Green + Soft Tulip Palette) === */
+  /* Edit these lines anytime to adjust the look */
+  --bg: #141513;               /* Main app background (warm matte charcoal) */
+  --surface: #1e201c;          /* Card background */
+  --surface-elevated: #282b25; /* Raised buttons / sheets */
+  --border: #33372f;           /* Subtle divider lines */
+
+  --text-main: #f4f3ee;        /* Primary text */
+  --text-muted: #a3a69c;       /* Secondary / subtle text */
+
+  --accent-olive: #8f9e68;     /* Primary accent (buttons, completed sets, streak) */
+  --accent-olive-dark: #6f7c4e;/* Pressed button state */
+  --accent-tulip: #e4a3a8;     /* Soft tulip highlight (timers, warm accents) */
+
+  /* === PROGRESS STATUS COLORS === */
+  --status-done: #8f9e68;      /* Green: completed as planned */
+  --status-partial: #d9a441;   /* Amber: partial reps or weight */
+  --status-skipped: #6d7068;   /* Muted Gray: skipped or pending */
+  --status-danger: #c96f6f;    /* Soft red for delete/undo warnings */
+
+  /* === TYPOGRAPHY === */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+
+  /* === SPACING & CORNERS === */
+  --space-xs: 6px;
+  --space-sm: 12px;
+  --space-md: 18px;
+  --space-lg: 24px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  /* === TAP TARGETS (Thumb-friendly) === */
+  --tap-min: 48px;
+}
+
+/* Basic reset so everything fits cleanly on iPhone, Android, and laptop */
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
