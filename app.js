@@ -148,10 +148,11 @@ function formatDurationBadge(ex) {
 
 function getExTargetMeta(ex) {
   const sets = ex.sets || 1;
+  const setLabel = Number(sets) === 1 ? 'set' : 'sets';
   if (ex.type === 'time') {
-    return `${sets} ${Number(sets) === 1 ? 'set' : 'sets'} × ${formatDurationBadge(ex)}${ex.weight ? ' · ' + esc(ex.weight) : ''}`;
+    return `${sets} ${setLabel} × ${formatDurationBadge(ex)}${ex.weight ? ' · ' + esc(ex.weight) : ''}`;
   }
-  return `${sets} sets × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}`;
+  return `${sets} ${setLabel} × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}`;
 }
 
 // Build working exercise list merged from Plan + Log
@@ -375,13 +376,12 @@ function renderTrainee() {
       ${exercises
         .map(
           (ex, idx) => `
-          <div class="ex-card" data-open-ex="${idx}" style="align-items:flex-start;">
+          <div class="ex-card" data-open-ex="${idx}">
             <div class="ex-left" style="flex:1;">
-              <span class="status-dot status-${esc(ex.status)}" style="margin-top:6px;"></span>
+              <span class="status-dot status-${esc(ex.status)}"></span>
               <div style="min-width:0; flex:1;">
                 <div class="ex-name">${esc(ex.name)}</div>
                 <div class="ex-meta">${getExTargetMeta(ex)}</div>
-                ${renderCoachNoteBox(ex.note, '6px 0 0')}
               </div>
             </div>
             <span class="badge ${ex.status === 'done' ? 'olive' : ex.status === 'partial' ? 'amber' : ex.status === 'skipped' ? 'danger' : ''}" style="flex-shrink:0;">
@@ -966,7 +966,7 @@ function bindEvents() {
     changeSelectedDate(e.target.value || getTodayKey());
   });
 
-  // Coach: Exercise type toggle (preserves typed fields when switching)
+  // Coach: Exercise type toggle
   document.getElementById('ex-type')?.addEventListener('change', (e) => {
     state.formExType = e.target.value === 'time' ? 'time' : 'reps';
     render();
