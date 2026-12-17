@@ -40,6 +40,35 @@ const state = {
   toastTimer: null
 };
 
+// Shift a YYYY-MM-DD date string by delta days
+function shiftDateKey(dateKey, deltaDays) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + deltaDays);
+  const ny = dt.getFullYear();
+  const nm = String(dt.getMonth() + 1).padStart(2, '0');
+  const nd = String(dt.getDate()).padStart(2, '0');
+  return `${ny}-${nm}-${nd}`;
+}
+
+// Change active date and resubscribe to Firestore
+function changeSelectedDate(newDateKey) {
+  if (!newDateKey) return;
+  state.selectedDate = newDateKey;
+  state.editingExIndex = null;
+  state.focusIndex = null;
+  stopRestTimer();
+  subscribeSelectedDate();
+}
+
+// Friendly badge label for relative dates
+function getRelativeDateTag(dateKey) {
+  if (dateKey === getTodayKey(0)) return 'Today';
+  if (dateKey === getTodayKey(1)) return 'Tomorrow';
+  if (dateKey === getTodayKey(-1)) return 'Yesterday';
+  return '';
+}
+
 // Toast helper
 function showToast(msg) {
   let el = document.getElementById('toast-el');
@@ -194,6 +223,7 @@ function renderTrainee() {
   const exercises = getMergedExercises();
   const workoutStatus = computeWorkoutStatus(exercises, isRest);
   const doneCount = exercises.filter((e) => e.status === 'done').length;
+  const relTag = getRelativeDateTag(state.selectedDate);
 
   let bodyHtml = '';
 
@@ -202,7 +232,7 @@ function renderTrainee() {
       <div class="card" style="text-align:center; padding: 32px 18px;">
         <div class="badge olive" style="margin-bottom:10px;">Rest Day</div>
         <h2 class="card-title">Recovery day</h2>
-        <p class="card-sub">Your streak stays safe today. Take it easy and hydrate.</p>
+        <p class="card-sub">Your streak stays safe. Take it easy and hydrate.</p>
       </div>
     `;
   } else if (!exercises.length) {
@@ -217,7 +247,7 @@ function renderTrainee() {
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <h2 class="card-title">${esc(state.plan?.title || "Today's Workout")}</h2>
+            <h2 class="card-title">${esc(state.plan?.title || "Workout")}</h2>
             <p class="card-sub">${doneCount} of ${exercises.length} completed</p>
           </div>
           <span class="badge ${workoutStatus === 'done' ? 'olive' : workoutStatus === 'partial' ? 'amber' : ''}">
@@ -247,7 +277,7 @@ function renderTrainee() {
       <div class="card" style="margin-top: var(--space-md);">
         <div class="field" style="margin-bottom:8px;">
           <label for="post-comment">Post-workout note (optional)</label>
-          <textarea id="post-comment" class="textarea" placeholder="How did today's session feel?">${esc(state.log?.comment || '')}</textarea>
+          <textarea id="post-comment" class="textarea" placeholder="How did this session feel?">${esc(state.log?.comment || '')}</textarea>
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" id="save-comment-btn">Save Note</button>
@@ -262,13 +292,23 @@ function renderTrainee() {
       <header class="topbar">
         <div class="brand-group">
           <h1>Gym Coach</h1>
-          <div class="subdate">${esc(formatDateLabel(state.selectedDate))}</div>
+          <div class="subdate">${esc(formatDateLabel(state.selectedDate))}${relTag ? ' · ' + relTag : ''}</div>
         </div>
         <div class="topbar-right">
           <div class="streak-pill">${streak} day streak</div>
           <button class="icon-btn" id="open-coach-btn">Coach</button>
         </div>
       </header>
+
+      <div class="card" style="padding:8px 10px; display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:var(--space-md);">
+        <button class="icon-btn" id="prev-day-btn" aria-label="Previous day">←</button>
+        <div style="text-align:center;">
+          <div style="font-size:var(--text-sm); font-weight:600;">${esc(formatDateLabel(state.selectedDate))}</div>
+          ${relTag !== 'Today' ? `<button id="jump-today-btn" style="background:none; border:none; color:var(--accent-olive); font-size:var(--text-xs); font-weight:600; cursor:pointer; padding:2px 0;">Back to Today</button>` : `<div style="font-size:var(--text-xs); color:var(--text-muted);">Today</div>`}
+        </div>
+        <button class="icon-btn" id="next-day-btn" aria-label="Next day">→</button>
+      </div>
+
       ${bodyHtml}
     </div>
   `;
@@ -350,6 +390,7 @@ function renderCoach() {
   const streak = computeStreak(state.allLogs);
   const exercises = state.plan?.exercises || [];
   const isRest = !!state.plan?.isRestDay;
+  const relTag = getRelativeDateTag(state.selectedDate);
 
   let tabHtml = '';
 
@@ -372,14 +413,19 @@ function renderCoach() {
           </div>`
           )
           .join('')
-      : `<div class="card"><p class="card-sub">No exercises planned for this date yet.</p></div>`;
+      : `<div class="card"><p class="card-sub">No exercises planned for ${esc(formatDateLabel(state.selectedDate))} yet.</p></div>`;
 
     const editing = state.editingExIndex !== null ? exercises[state.editingExIndex] : null;
 
     tabHtml = `
       <div class="card">
         <div class="field">
-          <label for="coach-date">Workout Date</label>
+          <label for="coach-date">Workout Date ${relTag ? `(${relTag})` : ''}</label>
+          <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
+            <button class="icon-btn" id="coach-prev-day-btn">← Prev</button>
+            <button class="icon-btn" id="coach-today-btn" style="flex:1;">Today</button>
+            <button class="icon-btn" id="coach-next-day-btn">Next →</button>
+          </div>
           <input id="coach-date" class="input" type="date" value="${esc(state.selectedDate)}">
         </div>
         <div class="field">
@@ -473,7 +519,7 @@ function renderCoach() {
       <header class="topbar">
         <div class="brand-group">
           <h1>Coach Panel</h1>
-          <div class="subdate">${streak} day streak · Demo preview ready</div>
+          <div class="subdate">${streak} day streak · Editing ${esc(formatDateLabel(state.selectedDate))}</div>
         </div>
         <div class="topbar-right">
           <button class="icon-btn" id="preview-trainee-btn">Demo View</button>
@@ -536,6 +582,28 @@ function bindEvents() {
   document.getElementById('preview-trainee-btn')?.addEventListener('click', () => {
     state.view = 'trainee';
     render();
+  });
+
+  // Trainee date navigation
+  document.getElementById('prev-day-btn')?.addEventListener('click', () => {
+    changeSelectedDate(shiftDateKey(state.selectedDate, -1));
+  });
+  document.getElementById('next-day-btn')?.addEventListener('click', () => {
+    changeSelectedDate(shiftDateKey(state.selectedDate, 1));
+  });
+  document.getElementById('jump-today-btn')?.addEventListener('click', () => {
+    changeSelectedDate(getTodayKey());
+  });
+
+  // Coach date navigation
+  document.getElementById('coach-prev-day-btn')?.addEventListener('click', () => {
+    changeSelectedDate(shiftDateKey(state.selectedDate, -1));
+  });
+  document.getElementById('coach-today-btn')?.addEventListener('click', () => {
+    changeSelectedDate(getTodayKey());
+  });
+  document.getElementById('coach-next-day-btn')?.addEventListener('click', () => {
+    changeSelectedDate(shiftDateKey(state.selectedDate, 1));
   });
 
   // PIN modal
@@ -674,9 +742,7 @@ function bindEvents() {
 
   // Coach: Date change
   document.getElementById('coach-date')?.addEventListener('change', (e) => {
-    state.selectedDate = e.target.value || getTodayKey();
-    state.editingExIndex = null;
-    subscribeSelectedDate();
+    changeSelectedDate(e.target.value || getTodayKey());
   });
 
   // Coach: Save Title
@@ -726,7 +792,7 @@ function bindEvents() {
 
     state.editingExIndex = null;
     await savePlan({
-      title: document.getElementById('plan-title')?.value?.trim() || state.plan?.title || "Today's Workout",
+      title: document.getElementById('plan-title')?.value?.trim() || state.plan?.title || "Workout",
       isRestDay: false,
       exercises
     });
