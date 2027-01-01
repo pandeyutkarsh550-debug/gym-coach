@@ -1,9 +1,10 @@
-// app.js — Core logic for Gym Coach (Trainee + Coach PIN/Demo Mode)
+// app.js — Core logic for Gym Coach (Workout + Diet + Coach PIN/Demo Mode)
 import {
   ensureSignedIn,
   db,
   doc,
   setDoc,
+  deleteDoc,
   onSnapshot,
   collection,
   getDocs,
@@ -20,53 +21,253 @@ import {
 
 const root = document.getElementById('app');
 
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const WEEKDAY_NAMES = {
+  sun: 'Sunday',
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday'
+};
+
+// Default 7-day repeating weekly diet template (Mon–Sun)
+const DEFAULT_DIET_TEMPLATES = {
+  fri: {
+    meals: [
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '100 g paneer + PG food' },
+      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+    ],
+    dailyGrocery: [
+      { id: 'd1', text: '150 g chicken' },
+      { id: 'd2', text: '200 g curd' }
+    ],
+    bulkGrocery: []
+  },
+  sat: {
+    meals: [
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: 'PG food + 1 cucumber, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '150 g chicken + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+    ],
+    dailyGrocery: [
+      { id: 'd1', text: '100 g paneer' },
+      { id: 'd2', text: '200 g curd' }
+    ],
+    bulkGrocery: []
+  },
+  sun: {
+    meals: [
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: 'Rest day: water' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: 'PG food + 1 cucumber, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '8 almonds' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '100 g paneer + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+    ],
+    dailyGrocery: [
+      { id: 'd1', text: '150 g chicken' },
+      { id: 'd2', text: '200 g curd' }
+    ],
+    bulkGrocery: [
+      { id: 'b1', text: '18 eggs' },
+      { id: 'b2', text: '3 bananas' },
+      { id: 'b3', text: '3 guavas' },
+      { id: 'b4', text: '3 cucumbers' },
+      { id: 'b5', text: '3 carrots' },
+      { id: 'b6', text: '3 tomatoes' },
+      { id: 'b7', text: '2 onions' },
+      { id: 'b8', text: '2 lemons' }
+    ]
+  },
+  mon: {
+    meals: [
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '150 g chicken + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+    ],
+    dailyGrocery: [
+      { id: 'd1', text: '200 g curd' }
+    ],
+    bulkGrocery: []
+  },
+  tue: {
+    meals: [
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '25 g peanuts, 5 almonds' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '2 boiled eggs + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+    ],
+    dailyGrocery: [
+      { id: 'd1', text: '150 g chicken' },
+      { id: 'd2', text: '200 g curd' }
+    ],
+    bulkGrocery: []
+  },
+  wed: {
+    meals: [
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '150 g chicken + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+    ],
+    dailyGrocery: [
+      { id: 'd1', text: '200 g curd' }
+    ],
+    bulkGrocery: [
+      { id: 'b1', text: '3 bananas' },
+      { id: 'b2', text: '4 oranges' },
+      { id: 'b3', text: '4 cucumbers' },
+      { id: 'b4', text: '2 carrots' },
+      { id: 'b5', text: '3 tomatoes' },
+      { id: 'b6', text: '2 onions' },
+      { id: 'b7', text: '2 lemons' }
+    ]
+  },
+  thu: {
+    meals: [
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '25 g peanuts, 5 almonds' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '2 eggs + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+    ],
+    dailyGrocery: [
+      { id: 'd1', text: '100 g paneer' }
+    ],
+    bulkGrocery: []
+  }
+};
+
 // App State
 const state = {
   uid: null,
   isCoachDevice: false,
   view: 'trainee', // 'trainee' | 'coach'
+  traineeTab: 'workout', // 'workout' | 'diet'
   coachUnlocked: false,
-  coachTab: 'plan', // 'plan' | 'history' | 'settings'
+  coachTab: 'plan', // 'plan' | 'diet' | 'history' | 'settings'
+  dietEditScope: 'global', // 'global' (weekly template) | 'local' (this date only)
   selectedDate: getTodayKey(),
   settings: { ...DEFAULT_SETTINGS },
-  plan: null,       // { title, isRestDay, exercises: [] }
-  log: null,        // { status, exercises: [], comment, effort }
-  allLogs: {},      // { 'YYYY-MM-DD': logObj }
-  focusIndex: null, // index of exercise open in Focus Mode
-  // Rest timer (between sets)
+  plan: null,
+  log: null,
+  allLogs: {},
+  // Diet state
+  dietTemplates: {}, // { mon: {...}, ... } from Firestore
+  dietOverrides: {}, // { 'YYYY-MM-DD': {...} } from Firestore
+  dietLogs: {},      // { 'YYYY-MM-DD': { mealsDone: {}, dailyDone: {}, bulkDone: {} } }
+  // Focus mode & timers
+  focusIndex: null,
   restTimer: null,
   restLeft: 0,
-  // Exercise duration timer (for time-based exercises)
   exTimer: null,
   exTimerLeft: 0,
-  exTimerStatus: 'idle', // 'idle' | 'running' | 'paused'
-  // Coach form state
+  exTimerStatus: 'idle',
+  // Coach workout form state
   editingExIndex: null,
-  formExType: 'reps', // 'reps' | 'time'
+  formExType: 'reps',
   showPinModal: false,
   toastTimer: null
 };
 
-// Detect YouTube / YouTube Shorts URLs and return { id, isShort }
+// Helper: get weekday key ('sun'..'sat') for YYYY-MM-DD
+function getWeekdayKey(dateKey) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return WEEKDAYS[dt.getDay()];
+}
+
+// Helper: deep clone object
+function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+// Get effective diet data for a given date (override > Firestore template > default template)
+function getEffectiveDiet(dateKey, forceTemplateOnly = false) {
+  const wk = getWeekdayKey(dateKey);
+  const base = state.dietTemplates[wk] || DEFAULT_DIET_TEMPLATES[wk] || { meals: [], dailyGrocery: [], bulkGrocery: [] };
+  if (!forceTemplateOnly && state.dietOverrides[dateKey]) {
+    return {
+      source: 'local',
+      weekday: wk,
+      data: clone(state.dietOverrides[dateKey])
+    };
+  }
+  return {
+    source: 'global',
+    weekday: wk,
+    data: clone(base)
+  };
+}
+
+// Get diet check-off log for a date
+function getDietLog(dateKey) {
+  const l = state.dietLogs[dateKey] || {};
+  return {
+    mealsDone: l.mealsDone || {},
+    dailyDone: l.dailyDone || {},
+    bulkDone: l.bulkDone || {}
+  };
+}
+
+// Toggle a meal or grocery checkbox in Firestore
+async function toggleDietCheck(section, itemId) {
+  const current = getDietLog(state.selectedDate);
+  const nextMap = { ...(current[section] || {}) };
+  nextMap[itemId] = !nextMap[itemId];
+  const payload = {
+    dateKey: state.selectedDate,
+    mealsDone: section === 'mealsDone' ? nextMap : current.mealsDone,
+    dailyDone: section === 'dailyDone' ? nextMap : current.dailyDone,
+    bulkDone: section === 'bulkDone' ? nextMap : current.bulkDone,
+    updatedAt: serverTimestamp()
+  };
+  await setDoc(doc(db, 'dietLogs', state.selectedDate), payload, { merge: true });
+}
+
+// Save diet template (global) or override (local) from Coach panel
+async function saveDietData(dietObj) {
+  const wk = getWeekdayKey(state.selectedDate);
+  const payload = {
+    meals: dietObj.meals || [],
+    dailyGrocery: dietObj.dailyGrocery || [],
+    bulkGrocery: dietObj.bulkGrocery || [],
+    updatedAt: serverTimestamp()
+  };
+  if (state.dietEditScope === 'local') {
+    await setDoc(doc(db, 'dietOverrides', state.selectedDate), payload);
+  } else {
+    await setDoc(doc(db, 'dietTemplates', wk), payload);
+  }
+}
+
+// Detect YouTube / YouTube Shorts URLs
 function parseYouTubeInfo(url = '') {
   const trimmed = String(url).trim();
   if (!trimmed) return null;
-
   const shortsMatch = trimmed.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/i);
-  if (shortsMatch) {
-    return { id: shortsMatch[1], isShort: true };
-  }
-
+  if (shortsMatch) return { id: shortsMatch[1], isShort: true };
   const shortHostMatch = trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/i);
-  if (shortHostMatch) {
-    return { id: shortHostMatch[1], isShort: false };
-  }
-
+  if (shortHostMatch) return { id: shortHostMatch[1], isShort: false };
   const watchMatch = trimmed.match(/youtube\.com\/(?:watch\?.*v=|embed\/)([a-zA-Z0-9_-]{11})/i);
-  if (watchMatch) {
-    return { id: watchMatch[1], isShort: false };
-  }
-
+  if (watchMatch) return { id: watchMatch[1], isShort: false };
   return null;
 }
 
@@ -81,7 +282,6 @@ function shiftDateKey(dateKey, deltaDays) {
   return `${ny}-${nm}-${nd}`;
 }
 
-// Change active date and resubscribe to Firestore
 function changeSelectedDate(newDateKey) {
   if (!newDateKey) return;
   state.selectedDate = newDateKey;
@@ -93,7 +293,6 @@ function changeSelectedDate(newDateKey) {
   subscribeSelectedDate();
 }
 
-// Friendly badge label for relative dates
 function getRelativeDateTag(dateKey) {
   if (dateKey === getTodayKey(0)) return 'Today';
   if (dateKey === getTodayKey(1)) return 'Tomorrow';
@@ -101,7 +300,6 @@ function getRelativeDateTag(dateKey) {
   return '';
 }
 
-// Toast helper
 function showToast(msg) {
   let el = document.getElementById('toast-el');
   if (!el) {
@@ -116,7 +314,6 @@ function showToast(msg) {
   state.toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
 }
 
-// Escape HTML safely
 function esc(str = '') {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -135,14 +332,8 @@ function getExDurationSeconds(ex) {
 
 function formatDurationBadge(ex) {
   const sec = getExDurationSeconds(ex);
-  if (sec >= 60 && sec % 60 === 0) {
-    return `${sec / 60} min`;
-  }
-  if (sec >= 60) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}m ${s}s`;
-  }
+  if (sec >= 60 && sec % 60 === 0) return `${sec / 60} min`;
+  if (sec >= 60) return `${Math.floor(sec / 60)}m ${sec % 60}s`;
   return `${sec} sec`;
 }
 
@@ -155,15 +346,11 @@ function getExTargetMeta(ex) {
   return `${sets} ${setLabel} × ${esc(ex.reps || '10')}${ex.weight ? ' · ' + esc(ex.weight) : ''}`;
 }
 
-// Build working exercise list merged from Plan + Log
 function getMergedExercises() {
   const planned = state.plan?.exercises || [];
   const loggedMap = {};
-  (state.log?.exercises || []).forEach((item) => {
-    loggedMap[item.id] = item;
-  });
+  (state.log?.exercises || []).forEach((item) => { loggedMap[item.id] = item; });
 
-  // Preserve custom order if trainee tapped "Do Later"
   let list = planned.map((p) => {
     const l = loggedMap[p.id];
     const targetSets = Number(p.sets) || (p.type === 'time' ? 1 : 3);
@@ -186,7 +373,6 @@ function getMergedExercises() {
   return list;
 }
 
-// Persist current log to Firestore
 async function saveLog(updates = {}) {
   const exercises = updates.exercises || getMergedExercises();
   const isRestDay = !!state.plan?.isRestDay;
@@ -198,34 +384,27 @@ async function saveLog(updates = {}) {
     setsData: ex.setsData || [],
     order: idx
   }));
-
   const status = updates.status || computeWorkoutStatus(cleanExercises, isRestDay);
-  const payload = {
-    dateKey: state.selectedDate,
-    title: state.plan?.title || (isRestDay ? 'Rest Day' : 'Workout'),
-    status,
-    isRestDay,
-    exercises: cleanExercises,
-    comment: updates.comment !== undefined ? updates.comment : (state.log?.comment || ''),
-    updatedAt: serverTimestamp()
-  };
-
-  await setDoc(doc(db, 'logs', state.selectedDate), payload, { merge: true });
-}
-
-// Persist plan to Firestore (Coach only)
-async function savePlan(planObj) {
   await setDoc(
-    doc(db, 'plans', state.selectedDate),
+    doc(db, 'logs', state.selectedDate),
     {
-      ...planObj,
+      dateKey: state.selectedDate,
+      title: state.plan?.title || (isRestDay ? 'Rest Day' : 'Workout'),
+      status,
+      isRestDay,
+      exercises: cleanExercises,
+      comment: updates.comment !== undefined ? updates.comment : (state.log?.comment || ''),
       updatedAt: serverTimestamp()
     },
     { merge: true }
   );
 }
 
-// Rest timer controls (between sets)
+async function savePlan(planObj) {
+  await setDoc(doc(db, 'plans', state.selectedDate), { ...planObj, updatedAt: serverTimestamp() }, { merge: true });
+}
+
+// Rest timer controls
 function startRestTimer(seconds) {
   stopRestTimer();
   state.restLeft = Number(seconds) || Number(state.settings.restTimerSeconds) || 60;
@@ -236,9 +415,7 @@ function startRestTimer(seconds) {
       stopRestTimer();
       render();
       showToast('Rest complete — ready for next set');
-      if (navigator.vibrate) {
-        navigator.vibrate([200, 100, 200]);
-      }
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     } else {
       const el = document.getElementById('timer-val');
       if (el) el.textContent = formatTimer(state.restLeft);
@@ -254,7 +431,7 @@ function stopRestTimer() {
   state.restLeft = 0;
 }
 
-// Exercise duration timer controls (for time-based exercises)
+// Exercise duration timer controls
 function startExTimer(totalSeconds) {
   if (state.exTimer) {
     clearInterval(state.exTimer);
@@ -272,9 +449,7 @@ function startExTimer(totalSeconds) {
       stopExTimer();
       render();
       showToast('Time complete — great job!');
-      if (navigator.vibrate) {
-        navigator.vibrate([250, 100, 250, 100, 250]);
-      }
+      if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 250]);
     } else {
       const el = document.getElementById('ex-timer-val');
       if (el) el.textContent = formatTimer(state.exTimerLeft);
@@ -308,13 +483,11 @@ function formatTimer(sec) {
   return `${m}:${s}`;
 }
 
-// Reusable compact Coach Note display box
 function renderCoachNoteBox(note, extraMargin = '6px 0 0') {
   if (!note || !note.trim()) return '';
   return `<div style="margin:${extraMargin}; padding:6px 10px; border-radius:8px; background:var(--bg); border-left:3px solid var(--accent-tulip); font-size:var(--text-xs); color:var(--text-main); line-height:1.4; white-space:pre-wrap;">${esc(note.trim())}</div>`;
 }
 
-// Subscribe to selected date plan & log
 let unsubPlan = null;
 let unsubLog = null;
 
@@ -333,6 +506,91 @@ function subscribeSelectedDate() {
   });
 }
 
+// Render Trainee Diet View (separate checklists for Meals, Daily/Tomorrow Evening Grocery, Bulk Buy)
+function renderDietBody() {
+  const { source, weekday, data } = getEffectiveDiet(state.selectedDate);
+  const log = getDietLog(state.selectedDate);
+  const meals = data.meals || [];
+  const dailyGrocery = data.dailyGrocery || [];
+  const bulkGrocery = data.bulkGrocery || [];
+
+  const mealsDoneCount = meals.filter((m) => log.mealsDone[m.id]).length;
+  const totalGrocery = dailyGrocery.length + bulkGrocery.length;
+  const groceryDoneCount =
+    dailyGrocery.filter((g) => log.dailyDone[g.id]).length +
+    bulkGrocery.filter((g) => log.bulkDone[g.id]).length;
+
+  const summaryCard = `
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <h2 class="card-title">${WEEKDAY_NAMES[weekday]} Diet</h2>
+          <p class="card-sub">${mealsDoneCount}/${meals.length} meals · ${groceryDoneCount}/${totalGrocery} groceries</p>
+        </div>
+        <span class="badge ${source === 'local' ? 'amber' : 'olive'}">${source === 'local' ? 'One-time edit' : 'Weekly plan'}</span>
+      </div>
+    </div>
+  `;
+
+  const mealsHtml = meals.length
+    ? meals
+        .map((m) => {
+          const done = !!log.mealsDone[m.id];
+          return `
+            <div class="diet-row ${done ? 'is-done' : ''}" data-toggle-diet="mealsDone" data-item-id="${esc(m.id)}">
+              <button class="check-btn ${done ? 'done' : ''}" type="button">${done ? '✓' : '○'}</button>
+              <div class="diet-row-text">
+                <div class="diet-meal-label">${esc(m.label)}</div>
+                <div class="diet-meal-item">${esc(m.item)}</div>
+              </div>
+            </div>`;
+        })
+        .join('')
+    : `<div class="card"><p class="card-sub">No meals scheduled for ${WEEKDAY_NAMES[weekday]}.</p></div>`;
+
+  const dailyHtml = dailyGrocery.length
+    ? `
+      <div class="card grocery-card">
+        <div class="grocery-head">
+          <span class="grocery-title">Tomorrow Evening / Buy Today</span>
+          <span class="badge tulip">${dailyGrocery.filter((g) => log.dailyDone[g.id]).length}/${dailyGrocery.length}</span>
+        </div>
+        ${dailyGrocery
+          .map((g) => {
+            const done = !!log.dailyDone[g.id];
+            return `
+              <div class="grocery-item ${done ? 'is-done' : ''}" data-toggle-diet="dailyDone" data-item-id="${esc(g.id)}">
+                <button class="check-btn ${done ? 'done' : ''}" type="button">${done ? '✓' : '○'}</button>
+                <span>${esc(g.text)}</span>
+              </div>`;
+          })
+          .join('')}
+      </div>`
+    : '';
+
+  const bulkHtml = bulkGrocery.length
+    ? `
+      <div class="card grocery-card bulk-card">
+        <div class="grocery-head">
+          <span class="grocery-title bulk-title">Bulk Buy (Stock Up)</span>
+          <span class="badge olive">${bulkGrocery.filter((g) => log.bulkDone[g.id]).length}/${bulkGrocery.length}</span>
+        </div>
+        ${bulkGrocery
+          .map((g) => {
+            const done = !!log.bulkDone[g.id];
+            return `
+              <div class="grocery-item ${done ? 'is-done' : ''}" data-toggle-diet="bulkDone" data-item-id="${esc(g.id)}">
+                <button class="check-btn ${done ? 'done' : ''}" type="button">${done ? '✓' : '○'}</button>
+                <span>${esc(g.text)}</span>
+              </div>`;
+          })
+          .join('')}
+      </div>`
+    : '';
+
+  return `${summaryCard}${mealsHtml}${dailyHtml}${bulkHtml}`;
+}
+
 // Render Trainee View
 function renderTrainee() {
   const streak = computeStreak(state.allLogs);
@@ -344,7 +602,9 @@ function renderTrainee() {
 
   let bodyHtml = '';
 
-  if (isRest) {
+  if (state.traineeTab === 'diet') {
+    bodyHtml = renderDietBody();
+  } else if (isRest) {
     bodyHtml = `
       <div class="card" style="text-align:center; padding: 32px 18px;">
         <div class="badge olive" style="margin-bottom:10px;">Rest Day</div>
@@ -364,7 +624,7 @@ function renderTrainee() {
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <h2 class="card-title">${esc(state.plan?.title || "Workout")}</h2>
+            <h2 class="card-title">${esc(state.plan?.title || 'Workout')}</h2>
             <p class="card-sub">${doneCount} of ${exercises.length} completed</p>
           </div>
           <span class="badge ${workoutStatus === 'done' ? 'olive' : workoutStatus === 'partial' ? 'amber' : ''}">
@@ -405,7 +665,7 @@ function renderTrainee() {
   }
 
   return `
-    <div class="app-wrap">
+    <div class="app-wrap has-bottom-nav">
       <header class="topbar">
         <div class="brand-group">
           <h1>Gym Coach</h1>
@@ -428,6 +688,11 @@ function renderTrainee() {
 
       ${bodyHtml}
     </div>
+
+    <nav class="bottom-nav">
+      <button class="bottom-nav-btn ${state.traineeTab === 'workout' ? 'active' : ''}" data-trainee-tab="workout">Workout</button>
+      <button class="bottom-nav-btn ${state.traineeTab === 'diet' ? 'active' : ''}" data-trainee-tab="diet">Diet</button>
+    </nav>
   `;
 }
 
@@ -471,17 +736,10 @@ function renderFocusMode() {
     }
   }
 
-  // Dedicated Exercise Timer for time-based exercises
   let exTimerHtml = '';
   if (isTimeBased) {
     const displayLeft = state.exTimerStatus === 'idle' ? durationSec : state.exTimerLeft;
-    const statusLabel =
-      state.exTimerStatus === 'running'
-        ? 'Running'
-        : state.exTimerStatus === 'paused'
-        ? 'Paused'
-        : 'Ready';
-
+    const statusLabel = state.exTimerStatus === 'running' ? 'Running' : state.exTimerStatus === 'paused' ? 'Paused' : 'Ready';
     exTimerHtml = `
       <div class="card" style="border-color:var(--accent-olive); text-align:center; padding:14px; margin-bottom:12px;">
         <div class="card-sub" style="margin-bottom:4px;">Exercise Timer · ${statusLabel}</div>
@@ -521,21 +779,15 @@ function renderFocusMode() {
         <p class="card-sub" style="margin-bottom:8px;">Target: ${getExTargetMeta(ex)}</p>
 
         ${videoHtml}
-
         ${exTimerHtml}
-
         <div style="margin-bottom:8px;">${setsHtml}</div>
-
         ${timerHtml}
 
         <div style="margin-top: var(--space-md);">
           <div class="card-sub" style="margin-bottom:4px;">How did this feel?</div>
           <div class="effort-row">
             ${['Easy', 'Just Right', 'Tough']
-              .map(
-                (label) =>
-                  `<button class="effort-chip ${ex.effort === label ? 'active' : ''}" data-effort="${label}">${label}</button>`
-              )
+              .map((label) => `<button class="effort-chip ${ex.effort === label ? 'active' : ''}" data-effort="${label}">${label}</button>`)
               .join('')}
           </div>
         </div>
@@ -547,6 +799,111 @@ function renderFocusMode() {
         </div>
       </div>
     </div>
+  `;
+}
+
+// Render Coach → Diet Editor Tab
+function renderCoachDiet() {
+  const wk = getWeekdayKey(state.selectedDate);
+  const relTag = getRelativeDateTag(state.selectedDate);
+  const hasOverride = !!state.dietOverrides[state.selectedDate];
+  const { data } = getEffectiveDiet(state.selectedDate, state.dietEditScope === 'global');
+
+  const meals = data.meals || [];
+  const dailyGrocery = data.dailyGrocery || [];
+  const bulkGrocery = data.bulkGrocery || [];
+
+  const scopeNotice =
+    state.dietEditScope === 'global'
+      ? `Editing the repeating template for <strong>every ${WEEKDAY_NAMES[wk]}</strong>.`
+      : `Editing <strong>${esc(formatDateLabel(state.selectedDate))} only</strong> — next ${WEEKDAY_NAMES[wk]} stays unchanged.`;
+
+  return `
+    <div class="card">
+      <div class="field">
+        <label for="coach-date">Select Date ${relTag ? `(${relTag})` : ''}</label>
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
+          <button class="icon-btn" id="coach-prev-day-btn">← Prev</button>
+          <button class="icon-btn" id="coach-today-btn" style="flex:1;">Today</button>
+          <button class="icon-btn" id="coach-next-day-btn">Next →</button>
+        </div>
+        <input id="coach-date" class="input" type="date" value="${esc(state.selectedDate)}">
+      </div>
+
+      <div class="field" style="margin-bottom:6px;">
+        <label>Edit Mode</label>
+        <div class="tabs" style="margin-bottom:6px;">
+          <button class="tab ${state.dietEditScope === 'global' ? 'active' : ''}" data-diet-scope="global">Every ${WEEKDAY_NAMES[wk]}</button>
+          <button class="tab ${state.dietEditScope === 'local' ? 'active' : ''}" data-diet-scope="local">This Date Only</button>
+        </div>
+        <p class="card-sub">${scopeNotice}</p>
+      </div>
+
+      ${
+        hasOverride
+          ? `<div style="margin-top:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+               <span class="badge amber">Custom override active</span>
+               <button class="btn btn-secondary btn-sm" id="reset-diet-override-btn">Reset to Weekly Plan</button>
+             </div>`
+          : ''
+      }
+    </div>
+
+    <div class="card">
+      <h3 class="card-title" style="margin-bottom:10px;">Meals (${meals.length})</h3>
+      ${meals
+        .map(
+          (m, idx) => `
+          <div style="padding:8px 0; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input class="input" style="min-height:36px; font-size:var(--text-xs);" data-meal-label="${idx}" value="${esc(m.label)}" placeholder="Time & label">
+              <button class="icon-btn" style="min-height:36px; color:var(--status-danger);" data-del-meal="${idx}">✕</button>
+            </div>
+            <input class="input" style="min-height:38px;" data-meal-item="${idx}" value="${esc(m.item)}" placeholder="Food item">
+          </div>`
+        )
+        .join('')}
+      <div class="btn-row">
+        <button class="btn btn-secondary btn-sm" id="add-meal-btn">+ Add Meal</button>
+        <button class="btn btn-primary btn-sm" id="save-diet-btn">Save Changes</button>
+      </div>
+    </div>
+
+    <div class="card grocery-card">
+      <h3 class="card-title" style="margin-bottom:10px; color:var(--accent-tulip);">Tomorrow Evening / Buy Today</h3>
+      ${dailyGrocery
+        .map(
+          (g, idx) => `
+          <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
+            <input class="input" style="min-height:38px;" data-daily-item="${idx}" value="${esc(g.text)}" placeholder="e.g., 150 g chicken">
+            <button class="icon-btn" style="min-height:38px; color:var(--status-danger);" data-del-daily="${idx}">✕</button>
+          </div>`
+        )
+        .join('')}
+      <div class="field" style="display:flex; gap:6px; margin-bottom:8px;">
+        <input id="new-daily-input" class="input" style="min-height:38px;" placeholder="Add new item (e.g., 1 L milk)">
+        <button class="btn btn-secondary btn-sm" id="add-daily-btn">Add</button>
+      </div>
+    </div>
+
+    <div class="card grocery-card bulk-card">
+      <h3 class="card-title" style="margin-bottom:10px; color:var(--accent-olive);">Bulk Buy (Stock Up)</h3>
+      ${bulkGrocery
+        .map(
+          (g, idx) => `
+          <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
+            <input class="input" style="min-height:38px;" data-bulk-item="${idx}" value="${esc(g.text)}" placeholder="e.g., 18 eggs">
+            <button class="icon-btn" style="min-height:38px; color:var(--status-danger);" data-del-bulk="${idx}">✕</button>
+          </div>`
+        )
+        .join('')}
+      <div class="field" style="display:flex; gap:6px; margin-bottom:8px;">
+        <input id="new-bulk-input" class="input" style="min-height:38px;" placeholder="Add bulk item (e.g., 1 kg oats)">
+        <button class="btn btn-secondary btn-sm" id="add-bulk-btn">Add</button>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" id="save-diet-bottom-btn">Save Diet & Groceries (${state.dietEditScope === 'local' ? 'This Date Only' : 'Every ' + WEEKDAY_NAMES[wk]})</button>
   `;
 }
 
@@ -672,27 +1029,42 @@ function renderCoach() {
         </div>
       </div>
     `;
+  } else if (state.coachTab === 'diet') {
+    tabHtml = renderCoachDiet();
   } else if (state.coachTab === 'history') {
-    const keys = Object.keys(state.allLogs).sort().reverse();
-    tabHtml = keys.length
-      ? keys
+    const allDates = Array.from(
+      new Set([...Object.keys(state.allLogs), ...Object.keys(state.dietLogs)])
+    ).sort().reverse();
+
+    tabHtml = allDates.length
+      ? allDates
           .map((k) => {
             const l = state.allLogs[k];
-            const exSummary = (l.exercises || [])
-              .map((e) => `${esc(e.name)} (${esc(e.status)}${e.effort ? ', ' + esc(e.effort) : ''})`)
-              .join(' · ');
+            const dl = state.dietLogs[k];
+            const dietData = getEffectiveDiet(k).data;
+
+            const mealsDone = dl ? (dietData.meals || []).filter((m) => dl.mealsDone?.[m.id]).length : 0;
+            const dailyDone = dl ? (dietData.dailyGrocery || []).filter((g) => dl.dailyDone?.[g.id]).length : 0;
+            const bulkDone = dl ? (dietData.bulkGrocery || []).filter((g) => dl.bulkDone?.[g.id]).length : 0;
+            const totalGrocery = (dietData.dailyGrocery || []).length + (dietData.bulkGrocery || []).length;
+
+            const exSummary = l
+              ? (l.exercises || []).map((e) => `${esc(e.name)} (${esc(e.status)}${e.effort ? ', ' + esc(e.effort) : ''})`).join(' · ')
+              : '';
+
             return `
               <div class="card">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>${esc(formatDateLabel(k))} — ${esc(l.title || 'Workout')}</strong>
-                  <span class="badge ${l.status === 'done' ? 'olive' : l.status === 'partial' ? 'amber' : l.status === 'skipped' ? 'danger' : ''}">${esc(l.status || 'pending')}</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong>${esc(formatDateLabel(k))}${l?.title ? ' — ' + esc(l.title) : ''}</strong>
+                  ${l ? `<span class="badge ${l.status === 'done' ? 'olive' : l.status === 'partial' ? 'amber' : l.status === 'skipped' ? 'danger' : ''}">${esc(l.status || 'pending')}</span>` : `<span class="badge">No workout log</span>`}
                 </div>
                 ${exSummary ? `<p class="card-sub" style="margin-top:6px;">${exSummary}</p>` : ''}
-                ${l.comment ? `<p style="margin:8px 0 0; font-size:var(--text-xs); color:var(--accent-tulip);">Note: “${esc(l.comment)}”</p>` : ''}
+                ${l?.comment ? `<p style="margin:6px 0 0; font-size:var(--text-xs); color:var(--accent-tulip);">Workout note: “${esc(l.comment)}”</p>` : ''}
+                ${dl ? `<p class="card-sub" style="margin-top:8px; color:var(--accent-olive);">Diet: ${mealsDone}/${(dietData.meals || []).length} meals · Groceries: ${dailyDone + bulkDone}/${totalGrocery} bought</p>` : ''}
               </div>`;
           })
           .join('')
-      : `<div class="card"><p class="card-sub">No workout logs recorded yet.</p></div>`;
+      : `<div class="card"><p class="card-sub">No workout or diet logs recorded yet.</p></div>`;
   } else if (state.coachTab === 'settings') {
     tabHtml = `
       <div class="card">
@@ -710,7 +1082,7 @@ function renderCoach() {
 
       <div class="card">
         <h3 class="card-title" style="margin-bottom:6px;">One-Click Backup</h3>
-        <p class="card-sub" style="margin-bottom:12px;">Download all plans, logs, and settings as a JSON file.</p>
+        <p class="card-sub" style="margin-bottom:12px;">Download all plans, logs, diet templates, and settings as a JSON file.</p>
         <button class="btn btn-secondary" id="export-btn">Download JSON Backup</button>
       </div>
     `;
@@ -730,6 +1102,7 @@ function renderCoach() {
 
       <div class="tabs">
         <button class="tab ${state.coachTab === 'plan' ? 'active' : ''}" data-tab="plan">Plan</button>
+        <button class="tab ${state.coachTab === 'diet' ? 'active' : ''}" data-tab="diet">Diet</button>
         <button class="tab ${state.coachTab === 'history' ? 'active' : ''}" data-tab="history">History</button>
         <button class="tab ${state.coachTab === 'settings' ? 'active' : ''}" data-tab="settings">Settings</button>
       </div>
@@ -739,7 +1112,6 @@ function renderCoach() {
   `;
 }
 
-// Render Coach PIN Modal
 function renderPinModal() {
   return `
     <div class="modal-backdrop" id="pin-backdrop">
@@ -758,7 +1130,6 @@ function renderPinModal() {
   `;
 }
 
-// Main Render
 function render() {
   let html = state.view === 'coach' ? renderCoach() : renderTrainee();
   if (state.focusIndex !== null) html += renderFocusMode();
@@ -767,9 +1138,26 @@ function render() {
   bindEvents();
 }
 
-// Bind all interactions
+// Read current values from Coach Diet inputs
+function readCoachDietForm() {
+  const base = getEffectiveDiet(state.selectedDate, state.dietEditScope === 'global').data;
+  const meals = (base.meals || []).map((m, idx) => ({
+    id: m.id,
+    label: document.querySelector(`[data-meal-label="${idx}"]`)?.value?.trim() || m.label,
+    item: document.querySelector(`[data-meal-item="${idx}"]`)?.value?.trim() || m.item
+  }));
+  const dailyGrocery = (base.dailyGrocery || []).map((g, idx) => ({
+    id: g.id,
+    text: document.querySelector(`[data-daily-item="${idx}"]`)?.value?.trim() || g.text
+  }));
+  const bulkGrocery = (base.bulkGrocery || []).map((g, idx) => ({
+    id: g.id,
+    text: document.querySelector(`[data-bulk-item="${idx}"]`)?.value?.trim() || g.text
+  }));
+  return { meals, dailyGrocery, bulkGrocery };
+}
+
 function bindEvents() {
-  // Open Coach modal
   document.getElementById('open-coach-btn')?.addEventListener('click', () => {
     if (state.coachUnlocked) {
       state.view = 'coach';
@@ -780,13 +1168,29 @@ function bindEvents() {
     }
   });
 
-  // Switch back to Trainee Demo View
   document.getElementById('preview-trainee-btn')?.addEventListener('click', () => {
     state.view = 'trainee';
     render();
   });
 
-  // Trainee date navigation
+  // Trainee bottom nav
+  document.querySelectorAll('[data-trainee-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.traineeTab = btn.dataset.traineeTab;
+      render();
+    });
+  });
+
+  // Trainee meal & grocery checkboxes
+  document.querySelectorAll('[data-toggle-diet]').forEach((el) => {
+    el.addEventListener('click', async () => {
+      const section = el.dataset.toggleDiet;
+      const itemId = el.dataset.itemId;
+      await toggleDietCheck(section, itemId);
+    });
+  });
+
+  // Trainee date nav
   document.getElementById('prev-day-btn')?.addEventListener('click', () => {
     changeSelectedDate(shiftDateKey(state.selectedDate, -1));
   });
@@ -797,7 +1201,7 @@ function bindEvents() {
     changeSelectedDate(getTodayKey());
   });
 
-  // Coach date navigation
+  // Coach date nav
   document.getElementById('coach-prev-day-btn')?.addEventListener('click', () => {
     changeSelectedDate(shiftDateKey(state.selectedDate, -1));
   });
@@ -806,6 +1210,80 @@ function bindEvents() {
   });
   document.getElementById('coach-next-day-btn')?.addEventListener('click', () => {
     changeSelectedDate(shiftDateKey(state.selectedDate, 1));
+  });
+  document.getElementById('coach-date')?.addEventListener('change', (e) => {
+    changeSelectedDate(e.target.value || getTodayKey());
+  });
+
+  // Coach Diet Scope toggle
+  document.querySelectorAll('[data-diet-scope]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.dietEditScope = btn.dataset.dietScope;
+      render();
+    });
+  });
+
+  // Coach Diet: Reset override
+  document.getElementById('reset-diet-override-btn')?.addEventListener('click', async () => {
+    await deleteDoc(doc(db, 'dietOverrides', state.selectedDate));
+    showToast('Reset to weekly plan');
+  });
+
+  // Coach Diet: Save button(s)
+  const handleSaveDiet = async () => {
+    const updated = readCoachDietForm();
+    await saveDietData(updated);
+    showToast(state.dietEditScope === 'local' ? 'Saved for this date only' : 'Weekly template updated');
+  };
+  document.getElementById('save-diet-btn')?.addEventListener('click', handleSaveDiet);
+  document.getElementById('save-diet-bottom-btn')?.addEventListener('click', handleSaveDiet);
+
+  // Coach Diet: Add / Delete meals
+  document.getElementById('add-meal-btn')?.addEventListener('click', async () => {
+    const updated = readCoachDietForm();
+    updated.meals.push({ id: 'm_' + Date.now(), label: 'New meal', item: '' });
+    await saveDietData(updated);
+  });
+  document.querySelectorAll('[data-del-meal]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const updated = readCoachDietForm();
+      updated.meals.splice(Number(btn.dataset.delMeal), 1);
+      await saveDietData(updated);
+    });
+  });
+
+  // Coach Diet: Add / Delete daily grocery items
+  document.getElementById('add-daily-btn')?.addEventListener('click', async () => {
+    const val = document.getElementById('new-daily-input')?.value?.trim();
+    if (!val) return showToast('Enter a grocery item');
+    const updated = readCoachDietForm();
+    updated.dailyGrocery.push({ id: 'd_' + Date.now(), text: val });
+    await saveDietData(updated);
+    showToast('Added to Tomorrow Evening');
+  });
+  document.querySelectorAll('[data-del-daily]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const updated = readCoachDietForm();
+      updated.dailyGrocery.splice(Number(btn.dataset.delDaily), 1);
+      await saveDietData(updated);
+    });
+  });
+
+  // Coach Diet: Add / Delete bulk grocery items
+  document.getElementById('add-bulk-btn')?.addEventListener('click', async () => {
+    const val = document.getElementById('new-bulk-input')?.value?.trim();
+    if (!val) return showToast('Enter a bulk item');
+    const updated = readCoachDietForm();
+    updated.bulkGrocery.push({ id: 'b_' + Date.now(), text: val });
+    await saveDietData(updated);
+    showToast('Added to Bulk Buy');
+  });
+  document.querySelectorAll('[data-del-bulk]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const updated = readCoachDietForm();
+      updated.bulkGrocery.splice(Number(btn.dataset.delBulk), 1);
+      await saveDietData(updated);
+    });
   });
 
   // PIN modal
@@ -835,21 +1313,18 @@ function bindEvents() {
     });
   });
 
-  // Trainee: Save post-workout comment
   document.getElementById('save-comment-btn')?.addEventListener('click', async () => {
     const comment = document.getElementById('post-comment')?.value || '';
     await saveLog({ comment });
     showToast('Note saved');
   });
 
-  // Trainee: Skip Day
   document.getElementById('skip-day-btn')?.addEventListener('click', async () => {
     const exercises = getMergedExercises().map((e) => ({ ...e, status: 'skipped' }));
     await saveLog({ exercises, status: 'skipped' });
     showToast('Marked as skipped');
   });
 
-  // Focus Mode: Close
   document.getElementById('close-focus-btn')?.addEventListener('click', () => {
     state.focusIndex = null;
     stopRestTimer();
@@ -857,32 +1332,25 @@ function bindEvents() {
     render();
   });
 
-  // Focus Mode: Exercise Duration Timer controls
   document.getElementById('start-ex-timer-btn')?.addEventListener('click', () => {
     const ex = getMergedExercises()[state.focusIndex];
     if (ex) startExTimer(getExDurationSeconds(ex));
   });
-  document.getElementById('pause-ex-timer-btn')?.addEventListener('click', () => {
-    pauseExTimer();
-  });
+  document.getElementById('pause-ex-timer-btn')?.addEventListener('click', () => pauseExTimer());
   document.getElementById('stop-ex-timer-btn')?.addEventListener('click', () => {
     stopExTimer();
     render();
   });
 
-  // Focus Mode: Edit set fields
   document.querySelectorAll('[data-set-field]').forEach((input) => {
     input.addEventListener('change', async () => {
       const exercises = getMergedExercises();
       const ex = exercises[state.focusIndex];
-      const sIdx = Number(input.dataset.setIdx);
-      const field = input.dataset.setField;
-      ex.setsData[sIdx][field] = input.value;
+      ex.setsData[Number(input.dataset.setIdx)][input.dataset.setField] = input.value;
       await saveLog({ exercises });
     });
   });
 
-  // Focus Mode: Toggle set done
   document.querySelectorAll('[data-toggle-set]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const exercises = getMergedExercises();
@@ -893,13 +1361,10 @@ function bindEvents() {
       const doneCount = ex.setsData.filter((s) => s.done).length;
       ex.status = doneCount === ex.setsData.length ? 'done' : doneCount > 0 ? 'partial' : 'pending';
       await saveLog({ exercises });
-      if (nowDone && doneCount < ex.setsData.length) {
-        startRestTimer(state.settings.restTimerSeconds);
-      }
+      if (nowDone && doneCount < ex.setsData.length) startRestTimer(state.settings.restTimerSeconds);
     });
   });
 
-  // Focus Mode: Effort rating
   document.querySelectorAll('[data-effort]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const exercises = getMergedExercises();
@@ -908,16 +1373,9 @@ function bindEvents() {
     });
   });
 
-  // Focus Mode: Rest Timers
-  document.getElementById('start-timer-btn')?.addEventListener('click', () => {
-    startRestTimer(state.settings.restTimerSeconds);
-  });
-  document.getElementById('stop-timer-btn')?.addEventListener('click', () => {
-    stopRestTimer();
-    render();
-  });
+  document.getElementById('start-timer-btn')?.addEventListener('click', () => startRestTimer(state.settings.restTimerSeconds));
+  document.getElementById('stop-timer-btn')?.addEventListener('click', () => { stopRestTimer(); render(); });
 
-  // Focus Mode: Done
   document.getElementById('mark-done-btn')?.addEventListener('click', async () => {
     const exercises = getMergedExercises();
     const ex = exercises[state.focusIndex];
@@ -930,7 +1388,6 @@ function bindEvents() {
     showToast('Exercise done');
   });
 
-  // Focus Mode: Do Later (moves exercise to end of today's list)
   document.getElementById('do-later-btn')?.addEventListener('click', async () => {
     const exercises = getMergedExercises();
     const [moved] = exercises.splice(state.focusIndex, 1);
@@ -942,7 +1399,6 @@ function bindEvents() {
     showToast('Moved to end of list');
   });
 
-  // Focus Mode: Skip Exercise
   document.getElementById('skip-ex-btn')?.addEventListener('click', async () => {
     const exercises = getMergedExercises();
     exercises[state.focusIndex].status = 'skipped';
@@ -953,7 +1409,6 @@ function bindEvents() {
     showToast('Exercise skipped');
   });
 
-  // Coach Tabs
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.coachTab = btn.dataset.tab;
@@ -961,41 +1416,24 @@ function bindEvents() {
     });
   });
 
-  // Coach: Date change
-  document.getElementById('coach-date')?.addEventListener('change', (e) => {
-    changeSelectedDate(e.target.value || getTodayKey());
-  });
-
-  // Coach: Exercise type toggle
   document.getElementById('ex-type')?.addEventListener('change', (e) => {
     state.formExType = e.target.value === 'time' ? 'time' : 'reps';
     render();
   });
 
-  // Coach: Save Title
   document.getElementById('save-title-btn')?.addEventListener('click', async () => {
     const title = document.getElementById('plan-title')?.value?.trim() || '';
-    await savePlan({
-      title,
-      isRestDay: !!state.plan?.isRestDay,
-      exercises: state.plan?.exercises || []
-    });
+    await savePlan({ title, isRestDay: !!state.plan?.isRestDay, exercises: state.plan?.exercises || [] });
     showToast('Title saved');
   });
 
-  // Coach: Toggle Rest Day
   document.getElementById('toggle-rest-btn')?.addEventListener('click', async () => {
     const nextRest = !state.plan?.isRestDay;
-    await savePlan({
-      title: state.plan?.title || (nextRest ? 'Rest Day' : ''),
-      isRestDay: nextRest,
-      exercises: state.plan?.exercises || []
-    });
+    await savePlan({ title: state.plan?.title || (nextRest ? 'Rest Day' : ''), isRestDay: nextRest, exercises: state.plan?.exercises || [] });
     await saveLog({ status: nextRest ? 'rest' : 'pending' });
     showToast(nextRest ? 'Rest Day enabled' : 'Rest Day turned off');
   });
 
-  // Coach: Add / Update Exercise
   document.getElementById('save-ex-btn')?.addEventListener('click', async () => {
     const name = document.getElementById('ex-name')?.value?.trim();
     if (!name) return showToast('Enter an exercise name');
@@ -1006,16 +1444,12 @@ function bindEvents() {
     const videoUrl = document.getElementById('ex-video')?.value?.trim() || '';
 
     const exData = { name, type, note, sets, weight, videoUrl };
-
     if (type === 'time') {
       const durationValue = Number(document.getElementById('ex-dur-val')?.value) || 10;
       const durationUnit = document.getElementById('ex-dur-unit')?.value === 'sec' ? 'sec' : 'min';
-      const durationSeconds = durationUnit === 'sec'
-        ? Math.max(1, Math.round(durationValue))
-        : Math.max(1, Math.round(durationValue * 60));
       exData.durationValue = durationValue;
       exData.durationUnit = durationUnit;
-      exData.durationSeconds = durationSeconds;
+      exData.durationSeconds = durationUnit === 'sec' ? Math.max(1, Math.round(durationValue)) : Math.max(1, Math.round(durationValue * 60));
       exData.reps = formatDurationBadge(exData);
     } else {
       exData.reps = document.getElementById('ex-reps')?.value?.trim() || '10';
@@ -1023,24 +1457,13 @@ function bindEvents() {
 
     const exercises = [...(state.plan?.exercises || [])];
     if (state.editingExIndex !== null) {
-      exercises[state.editingExIndex] = {
-        ...exercises[state.editingExIndex],
-        ...exData
-      };
+      exercises[state.editingExIndex] = { ...exercises[state.editingExIndex], ...exData };
     } else {
-      exercises.push({
-        id: 'ex_' + Date.now(),
-        ...exData
-      });
+      exercises.push({ id: 'ex_' + Date.now(), ...exData });
     }
-
     state.editingExIndex = null;
     state.formExType = 'reps';
-    await savePlan({
-      title: document.getElementById('plan-title')?.value?.trim() || state.plan?.title || "Workout",
-      isRestDay: false,
-      exercises
-    });
+    await savePlan({ title: document.getElementById('plan-title')?.value?.trim() || state.plan?.title || 'Workout', isRestDay: false, exercises });
     showToast('Exercise saved');
   });
 
@@ -1054,27 +1477,20 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.editEx);
       state.editingExIndex = idx;
-      const ex = state.plan?.exercises?.[idx];
-      state.formExType = ex?.type === 'time' ? 'time' : 'reps';
+      state.formExType = state.plan?.exercises?.[idx]?.type === 'time' ? 'time' : 'reps';
       render();
     });
   });
 
   document.querySelectorAll('[data-del-ex]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const idx = Number(btn.dataset.delEx);
       const exercises = [...(state.plan?.exercises || [])];
-      exercises.splice(idx, 1);
-      await savePlan({
-        title: state.plan?.title || '',
-        isRestDay: !!state.plan?.isRestDay,
-        exercises
-      });
+      exercises.splice(Number(btn.dataset.delEx), 1);
+      await savePlan({ title: state.plan?.title || '', isRestDay: !!state.plan?.isRestDay, exercises });
       showToast('Exercise removed');
     });
   });
 
-  // Coach: Save Settings
   document.getElementById('save-settings-btn')?.addEventListener('click', async () => {
     const coachPin = document.getElementById('set-pin')?.value?.trim() || '1234';
     const restTimerSeconds = Number(document.getElementById('set-rest')?.value) || 60;
@@ -1082,7 +1498,6 @@ function bindEvents() {
     showToast('Settings saved');
   });
 
-  // Coach: Export JSON backup
   document.getElementById('export-btn')?.addEventListener('click', async () => {
     const plansSnap = await getDocs(collection(db, 'plans'));
     const logsSnap = await getDocs(collection(db, 'logs'));
@@ -1090,7 +1505,10 @@ function bindEvents() {
       exportedAt: new Date().toISOString(),
       settings: state.settings,
       plans: {},
-      logs: {}
+      logs: {},
+      dietTemplates: state.dietTemplates,
+      dietOverrides: state.dietOverrides,
+      dietLogs: state.dietLogs
     };
     plansSnap.forEach((d) => { backup.plans[d.id] = d.data(); });
     logsSnap.forEach((d) => { backup.logs[d.id] = d.data(); });
@@ -1120,6 +1538,27 @@ ensureSignedIn()
       const map = {};
       snap.forEach((d) => { map[d.id] = d.data(); });
       state.allLogs = map;
+      render();
+    });
+
+    onSnapshot(collection(db, 'dietTemplates'), (snap) => {
+      const map = {};
+      snap.forEach((d) => { map[d.id] = d.data(); });
+      state.dietTemplates = map;
+      render();
+    });
+
+    onSnapshot(collection(db, 'dietOverrides'), (snap) => {
+      const map = {};
+      snap.forEach((d) => { map[d.id] = d.data(); });
+      state.dietOverrides = map;
+      render();
+    });
+
+    onSnapshot(collection(db, 'dietLogs'), (snap) => {
+      const map = {};
+      snap.forEach((d) => { map[d.id] = d.data(); });
+      state.dietLogs = map;
       render();
     });
 
