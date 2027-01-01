@@ -1,4 +1,4 @@
-// app.js — Core logic for Gym Coach (Workout + Diet + Coach PIN/Demo Mode)
+// app.js — Soft Matcha & Warm Minimal UI for Gym Coach (Workout + Diet + Coach PIN/Demo Mode)
 import {
   ensureSignedIn,
   db,
@@ -36,120 +36,120 @@ const WEEKDAY_NAMES = {
 const DEFAULT_DIET_TEMPLATES = {
   fri: {
     meals: [
-      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
-      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
-      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 orange, 1 tbsp seed mix' },
-      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
-      { id: 'm5', label: '9:00 PM · Dinner', item: '100 g paneer + PG food' },
-      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '🍌 1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '🍳 2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: '🥗 Office lunch + 1 cucumber, 1 carrot, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '🥜 30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '🧀 100 g paneer + PG food' },
+      { id: 'm6', label: 'Before bed', item: '💧 1 tsp isabgol + water' }
     ],
     dailyGrocery: [
-      { id: 'd1', text: '150 g chicken' },
-      { id: 'd2', text: '200 g curd' }
+      { id: 'd1', text: '🍗 150 g chicken' },
+      { id: 'd2', text: '🥣 200 g curd' }
     ],
     bulkGrocery: []
   },
   sat: {
     meals: [
-      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
-      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
-      { id: 'm3', label: '2:00 PM · Lunch', item: 'PG food + 1 cucumber, 1 orange, 1 tbsp seed mix' },
-      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
-      { id: 'm5', label: '9:00 PM · Dinner', item: '150 g chicken + 200 g curd + PG food' },
-      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '🍌 1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '🍳 2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: '🥗 PG food + 1 cucumber, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '🥜 30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '🍗 150 g chicken + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '💧 1 tsp isabgol + water' }
     ],
     dailyGrocery: [
-      { id: 'd1', text: '100 g paneer' },
-      { id: 'd2', text: '200 g curd' }
+      { id: 'd1', text: '🧀 100 g paneer' },
+      { id: 'd2', text: '🥣 200 g curd' }
     ],
     bulkGrocery: []
   },
   sun: {
     meals: [
-      { id: 'm1', label: '5:45 AM · Pre-workout', item: 'Rest day: water' },
-      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
-      { id: 'm3', label: '2:00 PM · Lunch', item: 'PG food + 1 cucumber, 1 orange, 1 tbsp seed mix' },
-      { id: 'm4', label: '5:00 PM · Snack', item: '8 almonds' },
-      { id: 'm5', label: '9:00 PM · Dinner', item: '100 g paneer + 200 g curd + PG food' },
-      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '💧 Rest day: water' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '🍳 2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: '🥗 PG food + 1 cucumber, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '🌰 8 almonds' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '🧀 100 g paneer + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '💧 1 tsp isabgol + water' }
     ],
     dailyGrocery: [
-      { id: 'd1', text: '150 g chicken' },
-      { id: 'd2', text: '200 g curd' }
+      { id: 'd1', text: '🍗 150 g chicken' },
+      { id: 'd2', text: '🥣 200 g curd' }
     ],
     bulkGrocery: [
-      { id: 'b1', text: '18 eggs' },
-      { id: 'b2', text: '3 bananas' },
-      { id: 'b3', text: '3 guavas' },
-      { id: 'b4', text: '3 cucumbers' },
-      { id: 'b5', text: '3 carrots' },
-      { id: 'b6', text: '3 tomatoes' },
-      { id: 'b7', text: '2 onions' },
-      { id: 'b8', text: '2 lemons' }
+      { id: 'b1', text: '🥚 18 eggs' },
+      { id: 'b2', text: '🍌 3 bananas' },
+      { id: 'b3', text: '🍐 3 guavas' },
+      { id: 'b4', text: '🥒 3 cucumbers' },
+      { id: 'b5', text: '🥕 3 carrots' },
+      { id: 'b6', text: '🍅 3 tomatoes' },
+      { id: 'b7', text: '🧅 2 onions' },
+      { id: 'b8', text: '🍋 2 lemons' }
     ]
   },
   mon: {
     meals: [
-      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
-      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
-      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
-      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
-      { id: 'm5', label: '9:00 PM · Dinner', item: '150 g chicken + 200 g curd + PG food' },
-      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '🍌 1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '🍳 2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: '🥗 Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '🥜 30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '🍗 150 g chicken + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '💧 1 tsp isabgol + water' }
     ],
     dailyGrocery: [
-      { id: 'd1', text: '200 g curd' }
+      { id: 'd1', text: '🥣 200 g curd' }
     ],
     bulkGrocery: []
   },
   tue: {
     meals: [
-      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
-      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
-      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
-      { id: 'm4', label: '5:00 PM · Snack', item: '25 g peanuts, 5 almonds' },
-      { id: 'm5', label: '9:00 PM · Dinner', item: '2 boiled eggs + 200 g curd + PG food' },
-      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '🍌 1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '🍳 2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: '🥗 Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '🥜 25 g peanuts, 5 almonds' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '🍳 2 boiled eggs + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '💧 1 tsp isabgol + water' }
     ],
     dailyGrocery: [
-      { id: 'd1', text: '150 g chicken' },
-      { id: 'd2', text: '200 g curd' }
+      { id: 'd1', text: '🍗 150 g chicken' },
+      { id: 'd2', text: '🥣 200 g curd' }
     ],
     bulkGrocery: []
   },
   wed: {
     meals: [
-      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
-      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
-      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
-      { id: 'm4', label: '5:00 PM · Snack', item: '30 g roasted chana' },
-      { id: 'm5', label: '9:00 PM · Dinner', item: '150 g chicken + 200 g curd + PG food' },
-      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '🍌 1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '🍳 2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: '🥗 Office lunch + 1 cucumber, 1 carrot, 1 guava, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '🥜 30 g roasted chana' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '🍗 150 g chicken + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '💧 1 tsp isabgol + water' }
     ],
     dailyGrocery: [
-      { id: 'd1', text: '200 g curd' }
+      { id: 'd1', text: '🥣 200 g curd' }
     ],
     bulkGrocery: [
-      { id: 'b1', text: '3 bananas' },
-      { id: 'b2', text: '4 oranges' },
-      { id: 'b3', text: '4 cucumbers' },
-      { id: 'b4', text: '2 carrots' },
-      { id: 'b5', text: '3 tomatoes' },
-      { id: 'b6', text: '2 onions' },
-      { id: 'b7', text: '2 lemons' }
+      { id: 'b1', text: '🍌 3 bananas' },
+      { id: 'b2', text: '🍊 4 oranges' },
+      { id: 'b3', text: '🥒 4 cucumbers' },
+      { id: 'b4', text: '🥕 2 carrots' },
+      { id: 'b5', text: '🍅 3 tomatoes' },
+      { id: 'b6', text: '🧅 2 onions' },
+      { id: 'b7', text: '🍋 2 lemons' }
     ]
   },
   thu: {
     meals: [
-      { id: 'm1', label: '5:45 AM · Pre-workout', item: '1 banana' },
-      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '2 boiled eggs + PG food' },
-      { id: 'm3', label: '2:00 PM · Lunch', item: 'Office lunch + 1 cucumber, 1 carrot, 1 orange, 1 tbsp seed mix' },
-      { id: 'm4', label: '5:00 PM · Snack', item: '25 g peanuts, 5 almonds' },
-      { id: 'm5', label: '9:00 PM · Dinner', item: '2 eggs + 200 g curd + PG food' },
-      { id: 'm6', label: 'Before bed', item: '1 tsp isabgol + water' }
+      { id: 'm1', label: '5:45 AM · Pre-workout', item: '🍌 1 banana' },
+      { id: 'm2', label: '9:00 AM · Post-workout breakfast', item: '🍳 2 boiled eggs + PG food' },
+      { id: 'm3', label: '2:00 PM · Lunch', item: '🥗 Office lunch + 1 cucumber, 1 carrot, 1 orange, 1 tbsp seed mix' },
+      { id: 'm4', label: '5:00 PM · Snack', item: '🥜 25 g peanuts, 5 almonds' },
+      { id: 'm5', label: '9:00 PM · Dinner', item: '🍳 2 eggs + 200 g curd + PG food' },
+      { id: 'm6', label: 'Before bed', item: '💧 1 tsp isabgol + water' }
     ],
     dailyGrocery: [
-      { id: 'd1', text: '100 g paneer' }
+      { id: 'd1', text: '🧀 100 g paneer' }
     ],
     bulkGrocery: []
   }
@@ -414,7 +414,7 @@ function startRestTimer(seconds) {
     if (state.restLeft <= 0) {
       stopRestTimer();
       render();
-      showToast('Rest complete — ready for next set');
+      showToast('⏱️ Rest complete — ready for next set');
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     } else {
       const el = document.getElementById('timer-val');
@@ -448,7 +448,7 @@ function startExTimer(totalSeconds) {
     if (state.exTimerLeft <= 0) {
       stopExTimer();
       render();
-      showToast('Time complete — great job!');
+      showToast('✅ Time complete — great job!');
       if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 250]);
     } else {
       const el = document.getElementById('ex-timer-val');
@@ -485,7 +485,7 @@ function formatTimer(sec) {
 
 function renderCoachNoteBox(note, extraMargin = '6px 0 0') {
   if (!note || !note.trim()) return '';
-  return `<div style="margin:${extraMargin}; padding:6px 10px; border-radius:8px; background:var(--bg); border-left:3px solid var(--accent-tulip); font-size:var(--text-xs); color:var(--text-main); line-height:1.4; white-space:pre-wrap;">${esc(note.trim())}</div>`;
+  return `<div style="margin:${extraMargin}; padding:8px 12px; border-radius:10px; background:var(--surface-elevated); border-left:3px solid var(--accent-tulip); font-size:var(--text-xs); color:var(--text-main); line-height:1.45; white-space:pre-wrap;">💡 ${esc(note.trim())}</div>`;
 }
 
 let unsubPlan = null;
@@ -524,10 +524,10 @@ function renderDietBody() {
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div>
-          <h2 class="card-title">${WEEKDAY_NAMES[weekday]} Diet</h2>
+          <h2 class="card-title">🥗 ${WEEKDAY_NAMES[weekday]} Diet</h2>
           <p class="card-sub">${mealsDoneCount}/${meals.length} meals · ${groceryDoneCount}/${totalGrocery} groceries</p>
         </div>
-        <span class="badge ${source === 'local' ? 'amber' : 'olive'}">${source === 'local' ? 'One-time edit' : 'Weekly plan'}</span>
+        <span class="badge ${source === 'local' ? 'amber' : 'olive'}">${source === 'local' ? '✏️ One-time edit' : '🌿 Weekly plan'}</span>
       </div>
     </div>
   `;
@@ -552,7 +552,7 @@ function renderDietBody() {
     ? `
       <div class="card grocery-card">
         <div class="grocery-head">
-          <span class="grocery-title">Tomorrow Evening / Buy Today</span>
+          <span class="grocery-title">🛒 Tomorrow Evening / Buy Today</span>
           <span class="badge tulip">${dailyGrocery.filter((g) => log.dailyDone[g.id]).length}/${dailyGrocery.length}</span>
         </div>
         ${dailyGrocery
@@ -572,7 +572,7 @@ function renderDietBody() {
     ? `
       <div class="card grocery-card bulk-card">
         <div class="grocery-head">
-          <span class="grocery-title bulk-title">Bulk Buy (Stock Up)</span>
+          <span class="grocery-title bulk-title">📦 Bulk Buy (Stock Up)</span>
           <span class="badge olive">${bulkGrocery.filter((g) => log.bulkDone[g.id]).length}/${bulkGrocery.length}</span>
         </div>
         ${bulkGrocery
@@ -606,17 +606,19 @@ function renderTrainee() {
     bodyHtml = renderDietBody();
   } else if (isRest) {
     bodyHtml = `
-      <div class="card" style="text-align:center; padding: 32px 18px;">
+      <div class="card" style="text-align:center; padding: 36px 18px;">
+        <div style="font-size:2.2rem; margin-bottom:8px;">🧘</div>
         <div class="badge olive" style="margin-bottom:10px;">Rest Day</div>
         <h2 class="card-title">Recovery day</h2>
-        <p class="card-sub">Your streak stays safe. Take it easy and hydrate.</p>
+        <p class="card-sub">Your streak stays safe. Stretch, hydrate, and recharge.</p>
       </div>
     `;
   } else if (!exercises.length) {
     bodyHtml = `
-      <div class="card" style="text-align:center; padding: 32px 18px;">
+      <div class="card" style="text-align:center; padding: 36px 18px;">
+        <div style="font-size:2rem; margin-bottom:8px;">🌿</div>
         <h2 class="card-title">No workout planned yet</h2>
-        <p class="card-sub">Once a plan is added for ${esc(formatDateLabel(state.selectedDate))}, it will show up here automatically.</p>
+        <p class="card-sub">Once a plan is added for ${esc(formatDateLabel(state.selectedDate))}, it will appear here automatically.</p>
       </div>
     `;
   } else {
@@ -624,11 +626,11 @@ function renderTrainee() {
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <h2 class="card-title">${esc(state.plan?.title || 'Workout')}</h2>
+            <h2 class="card-title">🏋️ ${esc(state.plan?.title || 'Workout')}</h2>
             <p class="card-sub">${doneCount} of ${exercises.length} completed</p>
           </div>
           <span class="badge ${workoutStatus === 'done' ? 'olive' : workoutStatus === 'partial' ? 'amber' : ''}">
-            ${workoutStatus === 'done' ? 'Done' : workoutStatus === 'partial' ? 'In progress' : workoutStatus === 'skipped' ? 'Skipped' : 'Ready'}
+            ${workoutStatus === 'done' ? '✅ Done' : workoutStatus === 'partial' ? '⏳ In progress' : workoutStatus === 'skipped' ? '⏭️ Skipped' : 'Ready'}
           </span>
         </div>
       </div>
@@ -641,11 +643,11 @@ function renderTrainee() {
               <span class="status-dot status-${esc(ex.status)}"></span>
               <div style="min-width:0; flex:1;">
                 <div class="ex-name">${esc(ex.name)}</div>
-                <div class="ex-meta">${getExTargetMeta(ex)}</div>
+                <div class="ex-meta">${ex.type === 'time' ? '⏱️ ' : '💪 '}${getExTargetMeta(ex)}</div>
               </div>
             </div>
             <span class="badge ${ex.status === 'done' ? 'olive' : ex.status === 'partial' ? 'amber' : ex.status === 'skipped' ? 'danger' : ''}" style="flex-shrink:0;">
-              ${ex.status === 'done' ? 'Done' : ex.status === 'partial' ? 'Partial' : ex.status === 'skipped' ? 'Skipped' : 'Start'}
+              ${ex.status === 'done' ? '✓ Done' : ex.status === 'partial' ? 'Partial' : ex.status === 'skipped' ? 'Skipped' : 'Start →'}
             </span>
           </div>`
         )
@@ -653,7 +655,7 @@ function renderTrainee() {
 
       <div class="card" style="margin-top: var(--space-md);">
         <div class="field" style="margin-bottom:8px;">
-          <label for="post-comment">Post-workout note (optional)</label>
+          <label for="post-comment">📝 Post-workout note (optional)</label>
           <textarea id="post-comment" class="textarea" placeholder="How did this session feel?">${esc(state.log?.comment || '')}</textarea>
         </div>
         <div class="btn-row">
@@ -668,20 +670,20 @@ function renderTrainee() {
     <div class="app-wrap has-bottom-nav">
       <header class="topbar">
         <div class="brand-group">
-          <h1>Gym Coach</h1>
+          <h1>🌿 Gym Coach</h1>
           <div class="subdate">${esc(formatDateLabel(state.selectedDate))}${relTag ? ' · ' + relTag : ''}</div>
         </div>
         <div class="topbar-right">
-          <div class="streak-pill">${streak} day streak</div>
+          <div class="streak-pill">🌿 ${streak} day</div>
           <button class="icon-btn" id="open-coach-btn">Coach</button>
         </div>
       </header>
 
-      <div class="card" style="padding:8px 10px; display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:var(--space-md);">
+      <div class="card date-nav-card">
         <button class="icon-btn" id="prev-day-btn" aria-label="Previous day">←</button>
         <div style="text-align:center;">
-          <div style="font-size:var(--text-sm); font-weight:600;">${esc(formatDateLabel(state.selectedDate))}</div>
-          ${relTag !== 'Today' ? `<button id="jump-today-btn" style="background:none; border:none; color:var(--accent-olive); font-size:var(--text-xs); font-weight:600; cursor:pointer; padding:2px 0;">Back to Today</button>` : `<div style="font-size:var(--text-xs); color:var(--text-muted);">Today</div>`}
+          <div style="font-size:var(--text-sm); font-weight:700;">${esc(formatDateLabel(state.selectedDate))}</div>
+          ${relTag !== 'Today' ? `<button id="jump-today-btn" style="background:none; border:none; color:var(--accent-olive); font-size:var(--text-xs); font-weight:700; cursor:pointer; padding:2px 0;">Back to Today</button>` : `<div style="font-size:var(--text-xs); color:var(--text-muted); font-weight:500;">Today</div>`}
         </div>
         <button class="icon-btn" id="next-day-btn" aria-label="Next day">→</button>
       </div>
@@ -690,8 +692,8 @@ function renderTrainee() {
     </div>
 
     <nav class="bottom-nav">
-      <button class="bottom-nav-btn ${state.traineeTab === 'workout' ? 'active' : ''}" data-trainee-tab="workout">Workout</button>
-      <button class="bottom-nav-btn ${state.traineeTab === 'diet' ? 'active' : ''}" data-trainee-tab="diet">Diet</button>
+      <button class="bottom-nav-btn ${state.traineeTab === 'workout' ? 'active' : ''}" data-trainee-tab="workout">🏋️ Workout</button>
+      <button class="bottom-nav-btn ${state.traineeTab === 'diet' ? 'active' : ''}" data-trainee-tab="diet">🥗 Diet</button>
     </nav>
   `;
 }
@@ -741,9 +743,9 @@ function renderFocusMode() {
     const displayLeft = state.exTimerStatus === 'idle' ? durationSec : state.exTimerLeft;
     const statusLabel = state.exTimerStatus === 'running' ? 'Running' : state.exTimerStatus === 'paused' ? 'Paused' : 'Ready';
     exTimerHtml = `
-      <div class="card" style="border-color:var(--accent-olive); text-align:center; padding:14px; margin-bottom:12px;">
-        <div class="card-sub" style="margin-bottom:4px;">Exercise Timer · ${statusLabel}</div>
-        <div id="ex-timer-val" style="font-size:2rem; font-weight:700; color:var(--accent-olive); font-variant-numeric:tabular-nums; margin-bottom:12px;">
+      <div class="card" style="border-color:var(--accent-olive); text-align:center; padding:16px; margin-bottom:12px;">
+        <div class="card-sub" style="margin-bottom:4px;">⏱️ Exercise Timer · ${statusLabel}</div>
+        <div id="ex-timer-val" style="font-size:2.2rem; font-weight:800; color:var(--accent-olive); font-variant-numeric:tabular-nums; margin-bottom:12px;">
           ${formatTimer(displayLeft)}
         </div>
         <div class="btn-row" style="margin-top:0;">
@@ -760,18 +762,18 @@ function renderFocusMode() {
   const timerHtml =
     state.restLeft > 0
       ? `<div class="timer-bar">
-           <span class="card-sub" style="color:var(--text-main);">Rest timer</span>
+           <span class="card-sub" style="color:var(--text-main);">⏱️ Rest timer</span>
            <span class="timer-val" id="timer-val">${formatTimer(state.restLeft)}</span>
            <button class="btn btn-secondary btn-sm" id="stop-timer-btn">Stop</button>
          </div>`
-      : `<button class="btn btn-secondary" id="start-timer-btn" style="margin-top:8px;">Start ${state.settings.restTimerSeconds || 60}s Rest Timer</button>`;
+      : `<button class="btn btn-secondary" id="start-timer-btn" style="margin-top:8px;">⏱️ Start ${state.settings.restTimerSeconds || 60}s Rest Timer</button>`;
 
   return `
     <div class="focus-overlay">
       <div class="focus-inner">
         <div class="focus-head">
           <button class="icon-btn" id="close-focus-btn">← Back</button>
-          <span class="badge tulip">Focus Mode</span>
+          <span class="badge tulip">🎯 Focus Mode</span>
         </div>
 
         <h2 class="focus-title">${esc(ex.name)}</h2>
@@ -793,7 +795,7 @@ function renderFocusMode() {
         </div>
 
         <div class="btn-row" style="margin-top:auto; padding-top: var(--space-md);">
-          <button class="btn btn-primary" id="mark-done-btn">Done</button>
+          <button class="btn btn-primary" id="mark-done-btn">✓ Done</button>
           <button class="btn btn-secondary" id="do-later-btn">Do Later</button>
           <button class="btn btn-danger" id="skip-ex-btn" style="width:auto;">Skip</button>
         </div>
@@ -821,7 +823,7 @@ function renderCoachDiet() {
   return `
     <div class="card">
       <div class="field">
-        <label for="coach-date">Select Date ${relTag ? `(${relTag})` : ''}</label>
+        <label for="coach-date">📅 Select Date ${relTag ? `(${relTag})` : ''}</label>
         <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
           <button class="icon-btn" id="coach-prev-day-btn">← Prev</button>
           <button class="icon-btn" id="coach-today-btn" style="flex:1;">Today</button>
@@ -850,14 +852,14 @@ function renderCoachDiet() {
     </div>
 
     <div class="card">
-      <h3 class="card-title" style="margin-bottom:10px;">Meals (${meals.length})</h3>
+      <h3 class="card-title" style="margin-bottom:10px;">🍽️ Meals (${meals.length})</h3>
       ${meals
         .map(
           (m, idx) => `
           <div style="padding:8px 0; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
             <div style="display:flex; gap:6px; align-items:center;">
               <input class="input" style="min-height:36px; font-size:var(--text-xs);" data-meal-label="${idx}" value="${esc(m.label)}" placeholder="Time & label">
-              <button class="icon-btn" style="min-height:36px; color:var(--status-danger);" data-del-meal="${idx}">✕</button>
+              <button class="icon-btn" style="min-height:36px; color:var(--status-skipped);" data-del-meal="${idx}">✕</button>
             </div>
             <input class="input" style="min-height:38px;" data-meal-item="${idx}" value="${esc(m.item)}" placeholder="Food item">
           </div>`
@@ -870,13 +872,13 @@ function renderCoachDiet() {
     </div>
 
     <div class="card grocery-card">
-      <h3 class="card-title" style="margin-bottom:10px; color:var(--accent-tulip);">Tomorrow Evening / Buy Today</h3>
+      <h3 class="card-title" style="margin-bottom:10px; color:var(--accent-tulip);">🛒 Tomorrow Evening / Buy Today</h3>
       ${dailyGrocery
         .map(
           (g, idx) => `
           <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
             <input class="input" style="min-height:38px;" data-daily-item="${idx}" value="${esc(g.text)}" placeholder="e.g., 150 g chicken">
-            <button class="icon-btn" style="min-height:38px; color:var(--status-danger);" data-del-daily="${idx}">✕</button>
+            <button class="icon-btn" style="min-height:38px; color:var(--status-skipped);" data-del-daily="${idx}">✕</button>
           </div>`
         )
         .join('')}
@@ -887,13 +889,13 @@ function renderCoachDiet() {
     </div>
 
     <div class="card grocery-card bulk-card">
-      <h3 class="card-title" style="margin-bottom:10px; color:var(--accent-olive);">Bulk Buy (Stock Up)</h3>
+      <h3 class="card-title" style="margin-bottom:10px; color:var(--accent-olive);">📦 Bulk Buy (Stock Up)</h3>
       ${bulkGrocery
         .map(
           (g, idx) => `
           <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
             <input class="input" style="min-height:38px;" data-bulk-item="${idx}" value="${esc(g.text)}" placeholder="e.g., 18 eggs">
-            <button class="icon-btn" style="min-height:38px; color:var(--status-danger);" data-del-bulk="${idx}">✕</button>
+            <button class="icon-btn" style="min-height:38px; color:var(--status-skipped);" data-del-bulk="${idx}">✕</button>
           </div>`
         )
         .join('')}
@@ -930,7 +932,7 @@ function renderCoach() {
               </div>
               <div style="display:flex; gap:6px; flex-shrink:0;">
                 <button class="icon-btn" data-edit-ex="${idx}">Edit</button>
-                <button class="icon-btn" data-del-ex="${idx}" style="color:var(--status-danger);">✕</button>
+                <button class="icon-btn" data-del-ex="${idx}" style="color:var(--status-skipped);">✕</button>
               </div>
             </div>
           </div>`
@@ -944,7 +946,7 @@ function renderCoach() {
     tabHtml = `
       <div class="card">
         <div class="field">
-          <label for="coach-date">Workout Date ${relTag ? `(${relTag})` : ''}</label>
+          <label for="coach-date">📅 Workout Date ${relTag ? `(${relTag})` : ''}</label>
           <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
             <button class="icon-btn" id="coach-prev-day-btn">← Prev</button>
             <button class="icon-btn" id="coach-today-btn" style="flex:1;">Today</button>
@@ -958,14 +960,14 @@ function renderCoach() {
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" id="save-title-btn">Save Title</button>
-          <button class="btn ${isRest ? 'btn-tulip' : 'btn-secondary'}" id="toggle-rest-btn">${isRest ? 'Rest Day: ON' : 'Mark Rest Day'}</button>
+          <button class="btn ${isRest ? 'btn-tulip' : 'btn-secondary'}" id="toggle-rest-btn">${isRest ? '🧘 Rest Day: ON' : 'Mark Rest Day'}</button>
         </div>
       </div>
 
       ${listHtml}
 
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:10px;">${editing ? 'Edit Exercise' : 'Add Exercise'}</h3>
+        <h3 class="card-title" style="margin-bottom:10px;">${editing ? '✏️ Edit Exercise' : '➕ Add Exercise'}</h3>
         <div class="field">
           <label for="ex-name">Exercise Name</label>
           <input id="ex-name" class="input" type="text" placeholder="${activeType === 'time' ? 'e.g., Treadmill Walk' : 'e.g., Goblet Squat'}" value="${esc(editing?.name || '')}">
@@ -1060,7 +1062,7 @@ function renderCoach() {
                 </div>
                 ${exSummary ? `<p class="card-sub" style="margin-top:6px;">${exSummary}</p>` : ''}
                 ${l?.comment ? `<p style="margin:6px 0 0; font-size:var(--text-xs); color:var(--accent-tulip);">Workout note: “${esc(l.comment)}”</p>` : ''}
-                ${dl ? `<p class="card-sub" style="margin-top:8px; color:var(--accent-olive);">Diet: ${mealsDone}/${(dietData.meals || []).length} meals · Groceries: ${dailyDone + bulkDone}/${totalGrocery} bought</p>` : ''}
+                ${dl ? `<p class="card-sub" style="margin-top:8px; color:var(--accent-olive);">🥗 Diet: ${mealsDone}/${(dietData.meals || []).length} meals · 🛒 Groceries: ${dailyDone + bulkDone}/${totalGrocery} bought</p>` : ''}
               </div>`;
           })
           .join('')
@@ -1068,7 +1070,7 @@ function renderCoach() {
   } else if (state.coachTab === 'settings') {
     tabHtml = `
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:10px;">Coach Settings</h3>
+        <h3 class="card-title" style="margin-bottom:10px;">⚙️ Coach Settings</h3>
         <div class="field">
           <label for="set-pin">Coach PIN</label>
           <input id="set-pin" class="input" type="text" inputmode="numeric" value="${esc(state.settings.coachPin || '1234')}">
@@ -1081,7 +1083,7 @@ function renderCoach() {
       </div>
 
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:6px;">One-Click Backup</h3>
+        <h3 class="card-title" style="margin-bottom:6px;">💾 One-Click Backup</h3>
         <p class="card-sub" style="margin-bottom:12px;">Download all plans, logs, diet templates, and settings as a JSON file.</p>
         <button class="btn btn-secondary" id="export-btn">Download JSON Backup</button>
       </div>
@@ -1092,7 +1094,7 @@ function renderCoach() {
     <div class="app-wrap">
       <header class="topbar">
         <div class="brand-group">
-          <h1>Coach Panel</h1>
+          <h1>🌿 Coach Panel</h1>
           <div class="subdate">${streak} day streak · Editing ${esc(formatDateLabel(state.selectedDate))}</div>
         </div>
         <div class="topbar-right">
@@ -1116,7 +1118,7 @@ function renderPinModal() {
   return `
     <div class="modal-backdrop" id="pin-backdrop">
       <div class="modal-card">
-        <h3 class="card-title" style="margin-bottom:6px;">Coach PIN</h3>
+        <h3 class="card-title" style="margin-bottom:6px;">🔒 Coach PIN</h3>
         <p class="card-sub" style="margin-bottom:12px;">Enter your PIN to open the planner (default: 1234).</p>
         <div class="field">
           <input id="pin-input" class="input" type="password" inputmode="numeric" placeholder="••••" autofocus>
@@ -1385,7 +1387,7 @@ function bindEvents() {
     stopExTimer();
     state.focusIndex = null;
     await saveLog({ exercises });
-    showToast('Exercise done');
+    showToast('✅ Exercise done');
   });
 
   document.getElementById('do-later-btn')?.addEventListener('click', async () => {
