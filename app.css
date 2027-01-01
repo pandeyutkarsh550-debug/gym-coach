@@ -7,6 +7,10 @@
   padding-bottom: 100px;
 }
 
+.app-wrap.has-bottom-nav {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
 /* Header */
 .topbar {
   display: flex;
@@ -154,6 +158,108 @@
   font-size: var(--text-xs);
   color: var(--text-muted);
   margin-top: 2px;
+}
+
+/* Diet & Grocery Rows */
+.diet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.diet-row.is-done .diet-meal-item,
+.grocery-item.is-done span {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.diet-row-text {
+  min-width: 0;
+  flex: 1;
+}
+.diet-meal-label {
+  font-size: var(--text-xs);
+  color: var(--accent-olive);
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.diet-meal-item {
+  font-size: var(--text-sm);
+  color: var(--text-main);
+  line-height: 1.4;
+}
+
+.grocery-card {
+  border-color: var(--accent-tulip);
+  margin-top: var(--space-sm);
+}
+.grocery-card.bulk-card {
+  border-color: var(--accent-olive);
+}
+.grocery-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.grocery-title {
+  font-size: var(--text-xs);
+  color: var(--accent-tulip);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.grocery-title.bulk-title {
+  color: var(--accent-olive);
+}
+.grocery-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.grocery-item:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+/* Fixed Bottom Nav */
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  gap: 8px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 10px var(--space-md) calc(10px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+.bottom-nav-btn {
+  flex: 1;
+  min-height: 44px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.bottom-nav-btn.active {
+  background: var(--accent-olive);
+  border-color: var(--accent-olive);
+  color: #141513;
 }
 
 /* Buttons */
@@ -323,6 +429,23 @@
   display: block;
   object-fit: contain;
 }
+.yt-wrap iframe {
+  border: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.yt-wrap.yt-landscape {
+  aspect-ratio: 16 / 9;
+}
+.yt-wrap.yt-short {
+  aspect-ratio: 9 / 16;
+  max-height: 60vh;
+  width: auto;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
 .set-row {
   display: flex;
   align-items: center;
@@ -352,7 +475,7 @@
   font-size: var(--text-sm);
 }
 .check-btn {
-  min-width: 42px;
+  min-width: 38px;
   min-height: 38px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -360,6 +483,7 @@
   color: var(--text-muted);
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .check-btn.done {
   background: var(--accent-olive);
@@ -431,7 +555,7 @@
 /* Toast */
 .toast {
   position: fixed;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(80px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   background: var(--surface-elevated);
